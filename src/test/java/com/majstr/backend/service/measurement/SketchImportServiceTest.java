@@ -154,15 +154,100 @@ class SketchImportServiceTest {
         ArgumentCaptor<Map<String, Object>> schema = ArgumentCaptor.forClass(Map.class);
         verify(extractor).requestJson(anyList(), prompt.capture(), schema.capture());
 
-        assertThat(prompt.getValue()).contains("\"lshape\"").contains("SIX walls").contains("\"poly\"");
+        // The model READS (an outline walk, a height, openings per side); the system builds the figure.
+        assertThat(prompt.getValue()).contains("\"lshape\"").contains("YOU READ, THE SYSTEM BUILDS").contains("outline");
         String schemaText = mapper.writeValueAsString(schema.getValue());
-        assertThat(schemaText).contains("\"A\"").contains("\"B\"").contains("\"sides\"").contains("\"dir\"");
+        assertThat(schemaText).contains("\"A\"").contains("\"B\"").contains("\"outline\"").contains("\"dir\"")
+                .contains("\"height\"");
+    }
+
+    // ---- the room built by the system from the outline the model read ------------------------
+
+    private static String room(String name, double height, String outline) {
+        return """
+                {"name":"%s","confidence":"high","note":"","height":%s,"outline":[%s],"items":[]}"""
+                .formatted(name, height, outline);
+    }
+
+    private static String side(String dir, double len) {
+        return "{\"dir\":\"" + dir + "\",\"len\":" + len + ",\"openings\":[]}";
     }
 
     @Test
-    void aComplexOutlineArrivesAsItsWalkedContour_notItsGabarit() {
-        // The owner's sketch (2026-11-30): a room with a niche, read as «6,43 × 2,68 rect» — wrong floor.
-        // As a walk R4 D2 L1 D1 L3 U3 it is the real 11 m².
+    void fourSidesAreARectangle_andTheRoomGetsFloorCeilingAWallPerSideAndItsPerimeter() {
+        SketchParseResponse resp = parseWith("""
+                {"sheetKind":"HAND_DRAWN","rooms":[%s],"unitGuess":"м","warnings":[]}"""
+                .formatted(room("Спальня", 2.7, String.join(",", side("R", 5.01), side("D", 2.95),
+                        "{\"dir\":\"L\",\"len\":5.01,\"openings\":[{\"w\":1.5,\"h\":1.4}]}", side("U", 2.95)))));
+
+        List<SketchParseResponse.Item> items = resp.rooms().get(0).items();
+        assertThat(items).extracting(SketchParseResponse.Item::name)
+                .containsExactly("Підлога", "Стеля", "Стіна 1", "Стіна 2", "Стіна 3", "Стіна 4", "Периметр");
+        assertThat(items.get(0).payload().toString()).contains("\"shape\":\"rect\"");
+        assertThat(items.get(0).result()).isEqualByComparingTo("14.780");        // 5,01 × 2,95
+        assertThat(items.get(2).result()).isEqualByComparingTo("13.527");        // 5,01 × 2,7
+        assertThat(items.get(4).result()).isEqualByComparingTo("11.427");        // 5,01 × 2,7 − 1,5 × 1,4
+        assertThat(items.get(6).result()).isEqualByComparingTo("15.920");        // 2 × (5,01 + 2,95)
+        assertThat(items.get(6).unit()).isEqualTo(Unit.LINEAR_METER);
+    }
+
+    @Test
+    void sixSidesWithOneCornerSteppedInAreAnL_moreSidesAContour_theSameWayEveryTime() {
+        // The owner's middle-right room and the bottom room of the lesson sketch, by kind.
+        String l = room("Кімната", 2.7, String.join(",", side("R", 5), side("D", 2.97), side("L", 4.37),
+                side("U", 1.24), side("L", 0.63), side("U", 1.73)));
+        // A bump on one side: eight sides — no rectangle, no single L — a contour.
+        String niches = room("Вітальня", 2.7, String.join(",", side("R", 4), side("D", 2), side("L", 1),
+                side("D", 1), side("L", 1), side("U", 1), side("L", 2), side("U", 2)));
+        SketchParseResponse resp = parseWith("""
+                {"sheetKind":"HAND_DRAWN","rooms":[%s,%s],"unitGuess":"м","warnings":[]}""".formatted(l, niches));
+
+        SketchParseResponse.Item lFloor = resp.rooms().get(0).items().get(0);
+        assertThat(lFloor.payload().toString()).contains("\"shape\":\"lshape\"");
+        assertThat(lFloor.result()).isEqualByComparingTo("14.069"); // 5 × 2,97 − 0,63 × 1,73
+        assertThat(resp.rooms().get(0).items()).filteredOn(i -> i.name().startsWith("Стіна")).hasSize(6);
+
+        SketchParseResponse.Item contour = resp.rooms().get(1).items().get(0);
+        assertThat(contour.payload().toString()).contains("\"shape\":\"poly\"").contains("\"mode\":\"RDLDLULU\"");
+        assertThat(contour.result()).isEqualByComparingTo("9.000"); // 4 × 2 + the 1 × 1 bump
+        assertThat(resp.rooms().get(1).items()).filteredOn(i -> i.name().startsWith("Стіна")).hasSize(8);
+    }
+
+    @Test
+    void noHeightOnTheSheet_theWallsStillCome_withTheirLength_flaggedForTheHeight() {
+        SketchParseResponse resp = parseWith("""
+                {"sheetKind":"HAND_DRAWN","rooms":[%s],"unitGuess":"м","warnings":[]}"""
+                .formatted(room("Кухня", 0, String.join(",", side("R", 4.2), side("D", 3.6), side("L", 4.2), side("U", 3.6)))));
+
+        SketchParseResponse.Item wall = resp.rooms().get(0).items().get(2);
+        assertThat(wall.name()).isEqualTo("Стіна 1");
+        assertThat(wall.result()).isNull();
+        assertThat(wall.confidence()).isEqualTo("low");
+        assertThat(wall.note()).isEqualTo("висоту не вказано");
+        assertThat(wall.payload().toString()).contains("\"a\":4.2").doesNotContain("\"b\"");
+        assertThat(resp.rooms().get(0).items().get(0).result()).isEqualByComparingTo("15.120");
+    }
+
+    @Test
+    void aWallTheModelAddsAnywayForAnOutlinedRoomIsNotCountedTwice() {
+        SketchParseResponse resp = parseWith("""
+                {"sheetKind":"HAND_DRAWN","rooms":[{"name":"Кухня","confidence":"high","note":"","height":2.7,
+                  "outline":[%s],
+                  "items":[{"type":"SURFACE","name":"Стіни","unit":"M2","confidence":"high","note":"",
+                    "planes":[{"shape":"rect","mode":"","values":{"a":15.6,"b":2.7},"sides":[]}],"openings":[]},
+                   {"type":"PARTITION","name":"Перегородка","unit":"M2","confidence":"high","note":"","planes":[],"openings":[],
+                    "partition":{"H":2.7,"W":3,"D":0.1,"faces":{"left":true,"right":true,"end":false,"top":false}}}]}],
+                 "unitGuess":"м","warnings":[]}"""
+                .formatted(String.join(",", side("R", 4.2), side("D", 3.6), side("L", 4.2), side("U", 3.6))));
+
+        assertThat(resp.rooms().get(0).items()).extracting(SketchParseResponse.Item::name)
+                .containsExactly("Підлога", "Стеля", "Стіна 1", "Стіна 2", "Стіна 3", "Стіна 4", "Периметр", "Перегородка");
+    }
+
+    @Test
+    void aSixSideWalkWithOneCornerSteppedInIsNamedAnLByTheSystem() {
+        // R4 D2 L1 D1 L3 U3 is a 4 × 3 with a 1 × 1 corner cut: whatever the model calls it, the server
+        // names it «Г-подібна» (owner, 2026-11-30: the same kind of room came back as L once, contour once).
         SketchParseResponse resp = parseWith("""
                 {"sheetKind":"HAND_DRAWN","rooms":[{"name":"Вітальня","confidence":"high","items":[
                   {"type":"SURFACE","name":"Підлога","unit":"M2","confidence":"high","note":"",
@@ -174,7 +259,8 @@ class SketchImportServiceTest {
 
         SketchParseResponse.Item item = resp.rooms().get(0).items().get(0);
         assertThat(item.result()).isEqualByComparingTo("11.000");
-        assertThat(item.payload().toString()).contains("\"mode\":\"RDLDLU\"").contains("\"s6\":3");
+        assertThat(item.payload().toString()).contains("\"shape\":\"lshape\"")
+                .contains("\"A\":4.0").contains("\"B\":3.0").contains("\"a\":1.0").contains("\"b\":1.0");
     }
 
     @Test

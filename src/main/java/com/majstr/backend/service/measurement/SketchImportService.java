@@ -26,6 +26,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Collections;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -146,7 +147,21 @@ public class SketchImportService {
             if (roomName == null) roomName = "Кімната " + roomNo;
 
             List<SketchParseResponse.Item> items = new ArrayList<>();
+            List<Object> outline = asList(rm.get("outline"));
+            boolean built = !outline.isEmpty();
+            if (built) {
+                for (Map<String, Object> im : roomFromOutline(outline, rm.get("height"),
+                        conf(rm.get("confidence")), str(rm.get("note")))) {
+                    SketchParseResponse.Item item = mapItem(im, unitGuess, factor);
+                    if (item != null) items.add(item);
+                }
+                SketchParseResponse.Item perimeter = perimeterOf(outline, factor);
+                if (perimeter != null) items.add(perimeter);
+            }
             for (Map<String, Object> im : splitWalls(asList(rm.get("items")))) {
+                // A room the system built from its outline: a floor, ceiling or wall the model added
+                // anyway would be counted twice.
+                if (built && isRoomShell(str(im.get("name")))) continue;
                 SketchParseResponse.Item item = mapItem(im, unitGuess, factor);
                 if (item != null) items.add(item);
             }
@@ -312,11 +327,171 @@ public class SketchImportService {
         if (dirs.length() < 4) {
             return null;
         }
+        Map<String, Object> simpler = simplestFigure(dirs.toString(), values);
+        if (simpler != null) {
+            return simpler;
+        }
         Map<String, Object> seg = new LinkedHashMap<>();
         seg.put("shape", "poly");
         seg.put("mode", dirs.toString());
         seg.put("values", values);
         return seg;
+    }
+
+    // ---- the room the system builds from what the model read ---------------------
+
+    static final String NO_HEIGHT_NOTE = "висоту не вказано";
+
+    /**
+     * The room's floor, ceiling and walls, built here from its outline walk — never drawn by the model
+     * (owner, 2026-11-30: «по максимуму самим рахувати … щоб 2 рази … не отримуємо інший результат»).
+     * Floor and ceiling are one plane each, the simplest figure the walk is ({@link #polySegment}:
+     * rectangle, L, or the contour); a wall per side, its length × the room's height, with the openings
+     * the model saw in that side. A missing height leaves every wall at b = 0 and says so. The result
+     * is in the same raw shape the model's items use, so {@link #mapItem} computes and checks them all.
+     */
+    static List<Map<String, Object>> roomFromOutline(List<Object> outline, Object rawHeight,
+                                                     String roomConfidence, String roomNote) {
+        Double height = dbl(rawHeight);
+        boolean hasHeight = height != null && height > 0;
+        List<Map<String, Object>> sides = new ArrayList<>();
+        for (Object so : outline) {
+            if (so instanceof Map<?, ?> sm) {
+                Map<String, Object> side = new LinkedHashMap<>();
+                sm.forEach((k, v) -> side.put(String.valueOf(k), v));
+                sides.add(side);
+            }
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (String name : List.of("Підлога", "Стеля")) {
+            Map<String, Object> plane = new LinkedHashMap<>();
+            plane.put("shape", "poly");
+            plane.put("sides", sides);
+            out.add(element(name, List.of(plane), List.of(), roomConfidence, roomNote));
+        }
+        int n = 0;
+        for (Map<String, Object> side : sides) {
+            n++;
+            Double len = dbl(side.get("len"));
+            Map<String, Object> values = new LinkedHashMap<>();
+            values.put("a", len == null ? 0 : len);
+            values.put("b", hasHeight ? height : 0);
+            Map<String, Object> plane = new LinkedHashMap<>();
+            plane.put("shape", "rect");
+            plane.put("mode", "");
+            plane.put("values", values);
+            out.add(element("Стіна " + n, List.of(plane), asList(side.get("openings")),
+                    hasHeight ? roomConfidence : "low", hasHeight ? "" : NO_HEIGHT_NOTE));
+        }
+        return out;
+    }
+
+    private static Map<String, Object> element(String name, List<Object> planes, List<Object> openings,
+                                               String confidence, String note) {
+        Map<String, Object> e = new LinkedHashMap<>();
+        e.put("type", "SURFACE");
+        e.put("name", name);
+        e.put("unit", "M2");
+        e.put("confidence", confidence);
+        e.put("note", note == null ? "" : note);
+        e.put("planes", planes);
+        e.put("openings", openings);
+        return e;
+    }
+
+    /**
+     * The room's perimeter — Σ its outline's sides, in metres — as a «Периметр» run (LINEAR, length
+     * mode): what skirting, a ceiling profile or a cornice is priced by. Only when every side was read:
+     * a perimeter with a side missing would be a quiet under-count.
+     */
+    SketchParseResponse.Item perimeterOf(List<Object> outline, double factor) {
+        double sum = 0;
+        for (Object so : outline) {
+            if (!(so instanceof Map<?, ?> sm)) return null;
+            Double len = dbl(sm.get("len"));
+            if (len == null || len <= 0) return null;
+            sum += len;
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("height", 0);
+        payload.put("width", Math.round(sum * factor * 1000) / 1000.0);
+        payload.put("sides", Map.of("left", false, "right", false, "top", true, "bottom", false));
+        payload.put("qty", 1);
+        payload.put("mode", "length");
+        JsonNode node = objectMapper.valueToTree(payload);
+        return new SketchParseResponse.Item(MeasurementType.LINEAR, "Периметр", Unit.LINEAR_METER, "high",
+                null, node, calc.compute(MeasurementType.LINEAR, node));
+    }
+
+    /** «Підлога», «Стеля», «Стіна …» — what the system builds for a room with an outline. */
+    static boolean isRoomShell(String name) {
+        if (name == null) return false;
+        String n = name.trim().toLowerCase(Locale.ROOT);
+        return n.startsWith("підлог") || n.startsWith("стел") || n.startsWith("стін");
+    }
+
+    /**
+     * The server, not the model, names the figure (owner, 2026-11-30: the same kind of room came back
+     * once as «Г-подібна», once as a contour). A closed, fully read walk of FOUR sides is a rectangle
+     * {a = its horizontal side, b = its vertical}; of SIX sides with one corner stepped in it is an L
+     * {A×B the gabarits, a×b the cut corner}. Anything else — more sides, a side unread, a walk that
+     * does not close — stays a contour, where the master sees the sides and the gap.
+     */
+    static Map<String, Object> simplestFigure(String dirs, Map<String, Object> values) {
+        int n = dirs.length();
+        if ((n != 4 && n != 6) || values.size() != n) {
+            return null;
+        }
+        Map<String, Double> lens = new LinkedHashMap<>();
+        values.forEach((k, v) -> lens.put(k, ((Number) v).doubleValue()));
+        double area;
+        try {
+            area = Shapes.area("poly", dirs, lens);
+        } catch (RuntimeException notAFigure) {
+            return null;
+        }
+        List<Double> across = new ArrayList<>();
+        List<Double> down = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            char d = dirs.charAt(i);
+            double len = lens.get("s" + (i + 1));
+            (d == 'R' || d == 'L' ? across : down).add(len);
+        }
+        if (across.size() != n / 2) {
+            return null; // two sides in a row along one axis — not a plain rectangle or L
+        }
+        Map<String, Object> figure = new LinkedHashMap<>();
+        Map<String, Object> v = new LinkedHashMap<>();
+        if (n == 4) {
+            figure.put("shape", "rect");
+            v.put("a", Collections.max(across));
+            v.put("b", Collections.max(down));
+        } else {
+            double big = Collections.max(across);
+            double tall = Collections.max(down);
+            double cut = big * tall - area; // the stepped-in corner's area
+            Double a = null;
+            Double b = null;
+            for (double w : across) {
+                for (double h : down) {
+                    if (w < big && h < tall && Math.abs(w * h - cut) <= 1e-6 * Math.max(1, big * tall)) {
+                        a = w;
+                        b = h;
+                    }
+                }
+            }
+            if (a == null) {
+                return null;
+            }
+            figure.put("shape", "lshape");
+            v.put("A", big);
+            v.put("B", tall);
+            v.put("a", a);
+            v.put("b", b);
+        }
+        figure.put("mode", "");
+        figure.put("values", v);
+        return figure;
     }
 
     // ---- helpers --------------------------------------------------------------
@@ -542,72 +717,49 @@ public class SketchImportService {
             size to the correct side of the correct figure; pick the figure from the allowed shapes.
             You are extracting geometry only — the system computes areas.
 
-            For each room return name (or "" → the system names it) and confidence.
-            For each element return:
-              - type: "SURFACE" (a wall/ceiling/floor area, m²), "PARTITION" (a free-standing partition
-                measured by faces), or "LINEAR" (reveals/skirting run, linear metres). Most are SURFACE.
-              - name: "Стеля", "Стіна 1", "Підлога", "Відкоси", … (Ukrainian; "" if unnamed).
-                WALLS ARE ONE ELEMENT EACH: «Стіна 1», «Стіна 2», … (or the sheet's own label for a
-                wall, if it writes one), each with that wall's planes and the windows/doors IN THAT
-                wall. Never one «Стіни» element with a plane per wall — the master prices walls
-                apart (plasters two, tiles the third), and an element is the smallest thing an
-                estimate line can pick. Several planes in one wall element only when they are ONE
-                wall (a gable: rect + tri).
-                EVERY ROOM GETS ITS WALLS, one per side of its outline, EVEN WHEN NO HEIGHT IS
-                WRITTEN on the sheet: then each wall is a "rect" with a = that side's length and
-                b = 0 (the height the master fills in), confidence "low" and the note «висоту не
-                вказано». A wall is never dropped for a missing height — the master keeps the
-                lengths and types one height; deleting a wall he does not need is one tap.
-              - unit: "M2" for SURFACE/PARTITION, "LINEAR_METER" for LINEAR.
+            YOU READ, THE SYSTEM BUILDS. Return only what is written on the sheet; never a figure,
+            an area, a wall list or a perimeter — the system derives all of those from what you read,
+            the same way every time. Two readings of one sheet must differ only where a digit is
+            genuinely hard to read.
+
+            For each room return:
+              - name (or "" → the system names it), confidence, note (Ukrainian, "" if nothing).
+              - height: the room's ceiling height as written («h=2,70», «висота 2,85»); 0 when the
+                sheet does not write one (never guessed, never copied from another room unless the
+                sheet says it applies to all rooms).
+              - outline: the room's FLOOR OUTLINE walked CLOCKWISE from its top-left corner, every
+                side in order, each {dir, len, openings}: dir "R" (to the right on the sheet), "D"
+                (down), "L" (left), "U" (up); len = that side's written length (a chain 4,75 + 4,75 is
+                ONE side of 9,50); openings = the windows/doors drawn IN THAT SIDE, each {w, h} as
+                written (h 0 if only the width is written). EVERY side counts, short ones too (a 0,17
+                pilaster face, a 0,63 niche step) — a rectangle is 4 sides, an L-shaped room 6, a room
+                with niches more. A side with no length written → len 0. The walk must come back to
+                its start (the R lengths add up to the L lengths, the D to the U): if it does not, do
+                NOT adjust any number — keep what is written, set confidence low and name the sides
+                in the note.
+                outline [] ONLY when the room cannot be walked with right-angle corners (a slanted or
+                curved wall) — then describe its surfaces in items, below.
+              - items: ONLY what the outline does not give — a free-standing partition, reveals or a
+                skirting run written separately, a gable or a sloped ceiling plane, or (outline [])
+                the room's surfaces. NEVER «Підлога», «Стеля» or «Стіна N» for a room that has an
+                outline: the system builds the floor, the ceiling, one wall per side and the
+                perimeter from it.
+            For each element in items return:
+              - type: "SURFACE" (an area, m²), "PARTITION" (a free-standing partition measured by
+                faces), or "LINEAR" (reveals/skirting run, linear metres).
+              - name: Ukrainian ("" if unnamed). unit: "M2" for SURFACE/PARTITION, "LINEAR_METER" for LINEAR.
               - confidence: high/medium/low. Anything you inferred or half-read → low.
               - note: a short Ukrainian note when you guessed or a size was unreadable (else "").
-              - planes (SURFACE only): the figures the surface is made of. Each plane:
-                  shape: one of "rect" (rectangle a×b),
-                         "lshape" (an L-shaped room — a rectangle with one corner stepped in:
-                                   A = the overall length, B = the overall width, i.e. the two
-                                   LONG outer sides; a = the step's length measured along A,
-                                   b = its depth measured along B. CAPITAL A and B are the
-                                   gabarits, lowercase a and b the cut-out corner),
-                         "trap" (trapezoid a=top,b=bottom,h),
-                         "attic" (mansard a=width,b=side wall,h=apex), "tri" (triangle b=base,h=height),
-                         "cut" (cut corner a,b,c,d),
-                         "poly" (a room walked SIDE BY SIDE — see below). Use the SIMPLEST shape
-                         that fits.
-                  mode: "" normally; for "attic" use "sym" or "asym"; for "tri" use "bh" or "sss".
-                  values: {A,B,a,b,c,d,h} — fill ONLY the letters that shape uses; put 0 for any
-                          size you cannot read. A rectangular room ceiling = one "rect" plane {a,b}.
-                  sides: [] for every shape except "poly".
-
-            A ROOM WITH A COMPLEX OUTLINE — niches, pilasters, steps, a corridor bend: any outline
-            with right-angle corners that is neither a rectangle nor one L — is NEVER its gabarit
-            rectangle (that overstates the floor and loses walls). Its «Підлога» and «Стеля» are
-            ONE "poly" plane each: "sides" = the outline walked CLOCKWISE from its top-left corner,
-            every side in order, each {dir, len}: dir "R" (to the right on the sheet), "D" (down),
-            "L" (left), "U" (up); len = that side's written length. Short sides count (a 0,17
-            pilaster face is a side). values all 0, mode "". The walk must come back to its start:
-            the R lengths add up to the L lengths, the D to the U — if they do not, a side is
-            misread: keep what is written, set confidence low and name the sides in the note.
-            A side with no length written → len 0 (never guessed). Its walls: one «Стіна N» per
-            side, a "rect" with a = that side's length and b = the room height.
-
-            AN L-SHAPED ROOM (Г-подібна) — a plan whose outline has SIX corners, one of them
-            stepped inwards — is the commonest non-rectangular room on кроки, and drawing it as a
-            rectangle overstates the floor by the whole missing corner:
-              - «Підлога» and «Стеля» are ONE "lshape" plane each, never a "rect" of the gabarits
-                and never two rectangles.
-              - A side written as a chain of segments (4,75 + 4,75) is their SUM — the gabarit A is
-                9,50, not 4,75. The step's own sides are a and b; when only the outer chains are
-                written, a = the long side minus the short side opposite it (likewise b).
-              - It has SIX walls, not four: «Стіна 1» … «Стіна 6», each one wall's length × the
-                room height, with the windows and doors in THAT wall.
-              - If the chains do not close (the short sides plus the step do not add up to the
-                gabarit), do NOT adjust any number to make them agree: write each size as read, set
-                the room's confidence low and say in the note which sides disagree.
+              - planes (SURFACE only): each {shape, mode, values, sides}; shape one of "rect" (a×b),
+                "trap" (a=top,b=bottom,h), "attic" (a=width,b=side wall,h=apex; mode "sym"/"asym"),
+                "tri" (b=base,h=height; mode "bh"/"sss"), "cut" (a,b,c,d), "lshape" (A×B gabarits,
+                a×b the cut corner); values: only the letters that shape uses, 0 for an unreadable
+                size; mode "" unless stated; sides [].
 
             ON A HAND-DRAWN SHEET TOO, a figure that is struck through with another written beside
             it is SUPERSEDED: take the new one, never the crossed-out one, and say so in the note.
-            A room height written once for the room («висота 2,85», «h=2,85») is the height of
-            every wall in it.
+            A height written once for the whole flat applies to every room; otherwise a room
+            without its own height gets 0.
               - openings (SURFACE only): windows/doors to subtract, each {w,h}. None → [].
               - partition (PARTITION only): {H,W,D, faces:{left,right,end,top}} — sizes as written.
               - linear (LINEAR only): {H,W, sides:{left,right,top,bottom}, qty} — sizes as written.
@@ -685,9 +837,14 @@ public class SketchImportService {
                 "planes", "openings", "partition", "linear"), props);
     }
 
+    /** One side of a room's floor outline: its direction, its length and the openings in it. */
+    private static final Map<String, Object> OUTLINE_SIDE = obj(
+            List.of("dir", "len", "openings"), Map.of("dir", STRING, "len", NUMBER, "openings", arr(OPENING)));
+
     private static Map<String, Object> roomSchema() {
-        return obj(List.of("name", "confidence", "items"),
-                Map.of("name", STRING, "confidence", STRING, "items", arr(itemSchema())));
+        return obj(List.of("name", "confidence", "note", "height", "outline", "items"),
+                Map.of("name", STRING, "confidence", STRING, "note", STRING, "height", NUMBER,
+                        "outline", arr(OUTLINE_SIDE), "items", arr(itemSchema())));
     }
 
     private static final Map<String, Object> SCHEMA = obj(

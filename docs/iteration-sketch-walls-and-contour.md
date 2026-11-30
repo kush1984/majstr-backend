@@ -62,3 +62,25 @@
 - `offlinePrefetch`: measurements are prefetched on FREE too while they are open to FREE
   (`TEMP_FREE_GETS_MEASUREMENTS_AND_ECONOMY`) — a FREE master on a site with no signal found an object he
   had not opened online with no measurements.
+
+## Step 2 — the model reads, the system builds (2026-11-30, PWA 1.97.1) 🛠 not committed
+
+Owner, testing step 1 on the lesson sketch: the same kind of room came back once as «Г-подібна», once as
+a contour; «нам треба в ШІ брати тільки те що застосунок сам не може знайти чи обчислити … щоб якщо 2 рази
+кинули на обрахунок замірів … не отримуємо інший результат». And the wall he gave a height kept saying
+«висоту не вказано»; «де майстер може пагонаж поглянути?».
+
+- **The model returns per room only what is written:** `height` (0 if none), `outline` — the floor walked
+  clockwise, each side `{dir, len, openings}` — and `items` only for what the outline does not give
+  (a partition, a separate skirting run, a gable; or the whole room when it cannot be walked at right
+  angles). Never floor, ceiling or walls for an outlined room.
+- **The server builds** (`SketchImportService.roomFromOutline`): floor and ceiling one plane each; the
+  figure is decided by `simplestFigure` — 4 sides → rectangle, 6 sides with one corner stepped in → L
+  (A×B gabarits, a×b the corner, checked against the walk's area), anything else → «Контур по сторонах»;
+  one wall per side, its length × the height, with that side's openings (no height → b = 0, flagged
+  «висоту не вказано»); and a «Периметр» run in м.п. (`perimeterOf`, only when every side was read) — what
+  skirting, a ceiling profile or a cornice line takes via «Взяти із замірів». A floor/ceiling/wall the model
+  adds anyway for an outlined room is dropped (`isRoomShell`), never counted twice.
+- **PWA:** «Підставити» clears the wall's «перевірте» and «висоту не вказано».
+- The same reading always gives the same figures; only a misread digit can differ between two runs.
+
