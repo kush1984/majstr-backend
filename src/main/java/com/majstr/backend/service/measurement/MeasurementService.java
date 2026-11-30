@@ -5,6 +5,8 @@ import com.majstr.backend.dto.MeasurementRoomRequest;
 import com.majstr.backend.dto.MeasurementsResponse;
 import com.majstr.backend.entity.MeasurementItem;
 import com.majstr.backend.entity.MeasurementRoom;
+import com.majstr.backend.entity.MeasurementType;
+import com.majstr.backend.exception.MeasurementException;
 import com.majstr.backend.entity.Unit;
 import com.majstr.backend.entity.User;
 import com.majstr.backend.exception.ResourceNotFoundException;
@@ -18,6 +20,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
@@ -233,7 +236,7 @@ public class MeasurementService {
                         .name(item.name().trim())
                         .type(item.type())
                         .unit(item.type().unit())
-                        .result(calc.compute(item.type(), item.payload()))
+                        .result(importedResult(item.type(), item.payload()))
                         .payload(item.payload().toString())
                         .sortOrder(itemOrder++)
                         .build());
@@ -265,7 +268,7 @@ public class MeasurementService {
                         .name(item.name().trim())
                         .type(item.type())
                         .unit(item.type().unit())
-                        .result(calc.compute(item.type(), item.payload()))
+                        .result(importedResult(item.type(), item.payload()))
                         .payload(item.payload().toString())
                         .sortOrder(itemOrder++)
                         .build());
@@ -319,6 +322,26 @@ public class MeasurementService {
                     itemDtos, area, linear, pieces));
         }
         return new MeasurementsResponse(roomDtos, objArea, objLinear, objPieces);
+    }
+
+    /**
+     * The result of an element a sketch or a project import brings in. A SURFACE whose planes are
+     * not all measured yet — a wall whose length is on the sheet but whose height is not — is kept
+     * as a «to measure» element with result 0 instead of failing the whole commit: the master gets
+     * every wall with its length and types one height (iteration-read-only-objects follow-up,
+     * owner 2026-11-30). Nothing else is forgiven: any other type, or a payload that is not a
+     * surface at all, refuses as before. A 0 element is picked by no estimate line (the picker
+     * offers it only once measured) and the manual editor saves it only once it has an area.
+     */
+    private BigDecimal importedResult(MeasurementType type, JsonNode payload) {
+        if (type != MeasurementType.SURFACE) {
+            return calc.compute(type, payload);
+        }
+        try {
+            return calc.compute(type, payload);
+        } catch (MeasurementException incomplete) {
+            return BigDecimal.ZERO;
+        }
     }
 
     // ---- guards / loads -------------------------------------------------------

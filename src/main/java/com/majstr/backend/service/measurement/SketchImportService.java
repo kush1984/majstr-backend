@@ -50,7 +50,7 @@ import java.util.UUID;
 public class SketchImportService {
 
     /** The shapes the schema module knows — the LLM must return one of these or the plane is dropped. */
-    private static final Set<String> SHAPES = Set.of("rect", "lshape", "trap", "attic", "tri", "cut");
+    private static final Set<String> SHAPES = Set.of("rect", "lshape", "trap", "attic", "tri", "cut", "poly");
 
     private final FeatureGuard featureGuard;
     private final UserRepository userRepository;
@@ -215,6 +215,11 @@ public class SketchImportService {
                     if (!(po instanceof Map<?, ?> pm)) continue;
                     String shape = lower(str(pm.get("shape")));
                     if (shape == null || !SHAPES.contains(shape)) continue; // unknown shape → skip
+                    if ("poly".equals(shape)) {
+                        Map<String, Object> contour = polySegment(pm.get("sides"));
+                        if (contour != null) segments.add(contour);
+                        continue;
+                    }
                     Map<String, Object> values = new LinkedHashMap<>();
                     if (pm.get("values") instanceof Map<?, ?> vm) {
                         // Capitals are the L-shape's gabarits (A×B); the rest are lowercase.
@@ -283,6 +288,35 @@ public class SketchImportService {
         }
         String confidence = result == null ? "low" : conf(im.get("confidence"));
         return new SketchParseResponse.Item(type, name, unit, confidence, str(im.get("note")), node, result);
+    }
+
+    /**
+     * A "poly" plane — the room walked side by side (owner, 2026-11-30) — as the segment the editor
+     * and {@code Shapes} read: {@code mode} the directions (R/D/L/U, one per side), {@code values}
+     * s1…sN the lengths. An unreadable length is left out (a blank field, flagged by the null result),
+     * an unknown direction drops the plane — a contour with a wrong turn is not that room.
+     */
+    static Map<String, Object> polySegment(Object rawSides) {
+        StringBuilder dirs = new StringBuilder();
+        Map<String, Object> values = new LinkedHashMap<>();
+        for (Object so : asList(rawSides)) {
+            if (!(so instanceof Map<?, ?> sm)) continue;
+            String dir = str(sm.get("dir"));
+            if (dir == null || !dir.trim().toUpperCase(Locale.ROOT).matches("[RDLU]")) {
+                return null;
+            }
+            dirs.append(dir.trim().toUpperCase(Locale.ROOT));
+            Double len = dbl(sm.get("len"));
+            if (len != null && len > 0) values.put("s" + dirs.length(), len);
+        }
+        if (dirs.length() < 4) {
+            return null;
+        }
+        Map<String, Object> seg = new LinkedHashMap<>();
+        seg.put("shape", "poly");
+        seg.put("mode", dirs.toString());
+        seg.put("values", values);
+        return seg;
     }
 
     // ---- helpers --------------------------------------------------------------
@@ -519,6 +553,11 @@ public class SketchImportService {
                 apart (plasters two, tiles the third), and an element is the smallest thing an
                 estimate line can pick. Several planes in one wall element only when they are ONE
                 wall (a gable: rect + tri).
+                EVERY ROOM GETS ITS WALLS, one per side of its outline, EVEN WHEN NO HEIGHT IS
+                WRITTEN on the sheet: then each wall is a "rect" with a = that side's length and
+                b = 0 (the height the master fills in), confidence "low" and the note «висоту не
+                вказано». A wall is never dropped for a missing height — the master keeps the
+                lengths and types one height; deleting a wall he does not need is one tap.
               - unit: "M2" for SURFACE/PARTITION, "LINEAR_METER" for LINEAR.
               - confidence: high/medium/low. Anything you inferred or half-read → low.
               - note: a short Ukrainian note when you guessed or a size was unreadable (else "").
@@ -531,10 +570,25 @@ public class SketchImportService {
                                    gabarits, lowercase a and b the cut-out corner),
                          "trap" (trapezoid a=top,b=bottom,h),
                          "attic" (mansard a=width,b=side wall,h=apex), "tri" (triangle b=base,h=height),
-                         "cut" (cut corner a,b,c,d). Use the SIMPLEST shape that fits.
+                         "cut" (cut corner a,b,c,d),
+                         "poly" (a room walked SIDE BY SIDE — see below). Use the SIMPLEST shape
+                         that fits.
                   mode: "" normally; for "attic" use "sym" or "asym"; for "tri" use "bh" or "sss".
                   values: {A,B,a,b,c,d,h} — fill ONLY the letters that shape uses; put 0 for any
                           size you cannot read. A rectangular room ceiling = one "rect" plane {a,b}.
+                  sides: [] for every shape except "poly".
+
+            A ROOM WITH A COMPLEX OUTLINE — niches, pilasters, steps, a corridor bend: any outline
+            with right-angle corners that is neither a rectangle nor one L — is NEVER its gabarit
+            rectangle (that overstates the floor and loses walls). Its «Підлога» and «Стеля» are
+            ONE "poly" plane each: "sides" = the outline walked CLOCKWISE from its top-left corner,
+            every side in order, each {dir, len}: dir "R" (to the right on the sheet), "D" (down),
+            "L" (left), "U" (up); len = that side's written length. Short sides count (a 0,17
+            pilaster face is a side). values all 0, mode "". The walk must come back to its start:
+            the R lengths add up to the L lengths, the D to the U — if they do not, a side is
+            misread: keep what is written, set confidence low and name the sides in the note.
+            A side with no length written → len 0 (never guessed). Its walls: one «Стіна N» per
+            side, a "rect" with a = that side's length and b = the room height.
 
             AN L-SHAPED ROOM (Г-подібна) — a plan whose outline has SIX corners, one of them
             stepped inwards — is the commonest non-rectangular room on кроки, and drawing it as a
@@ -589,9 +643,13 @@ public class SketchImportService {
             Map.of("A", NUMBER, "B", NUMBER, "a", NUMBER, "b", NUMBER,
                     "c", NUMBER, "d", NUMBER, "h", NUMBER));
 
+    /** One side of a "poly" contour: its direction on the sheet (R, D, L, U) and its length. */
+    private static final Map<String, Object> SIDE = obj(
+            List.of("dir", "len"), Map.of("dir", STRING, "len", NUMBER));
+
     private static final Map<String, Object> PLANE = obj(
-            List.of("shape", "mode", "values"),
-            Map.of("shape", STRING, "mode", STRING, "values", VALUES));
+            List.of("shape", "mode", "values", "sides"),
+            Map.of("shape", STRING, "mode", STRING, "values", VALUES, "sides", arr(SIDE)));
 
     private static final Map<String, Object> OPENING = obj(
             List.of("w", "h"), Map.of("w", NUMBER, "h", NUMBER));

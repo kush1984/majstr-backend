@@ -154,9 +154,50 @@ class SketchImportServiceTest {
         ArgumentCaptor<Map<String, Object>> schema = ArgumentCaptor.forClass(Map.class);
         verify(extractor).requestJson(anyList(), prompt.capture(), schema.capture());
 
-        assertThat(prompt.getValue()).contains("\"lshape\"").contains("SIX walls");
+        assertThat(prompt.getValue()).contains("\"lshape\"").contains("SIX walls").contains("\"poly\"");
         String schemaText = mapper.writeValueAsString(schema.getValue());
-        assertThat(schemaText).contains("\"A\"").contains("\"B\"");
+        assertThat(schemaText).contains("\"A\"").contains("\"B\"").contains("\"sides\"").contains("\"dir\"");
+    }
+
+    @Test
+    void aComplexOutlineArrivesAsItsWalkedContour_notItsGabarit() {
+        // The owner's sketch (2026-11-30): a room with a niche, read as «6,43 × 2,68 rect» — wrong floor.
+        // As a walk R4 D2 L1 D1 L3 U3 it is the real 11 m².
+        SketchParseResponse resp = parseWith("""
+                {"sheetKind":"HAND_DRAWN","rooms":[{"name":"Вітальня","confidence":"high","items":[
+                  {"type":"SURFACE","name":"Підлога","unit":"M2","confidence":"high","note":"",
+                   "planes":[{"shape":"poly","mode":"","values":{"A":0,"B":0,"a":0,"b":0,"c":0,"d":0,"h":0},
+                     "sides":[{"dir":"R","len":4},{"dir":"D","len":2},{"dir":"L","len":1},
+                              {"dir":"D","len":1},{"dir":"L","len":3},{"dir":"U","len":3}]}],
+                   "openings":[]}
+                ]}],"unitGuess":"м","warnings":[]}""");
+
+        SketchParseResponse.Item item = resp.rooms().get(0).items().get(0);
+        assertThat(item.result()).isEqualByComparingTo("11.000");
+        assertThat(item.payload().toString()).contains("\"mode\":\"RDLDLU\"").contains("\"s6\":3");
+    }
+
+    @Test
+    void aContourWithAnUnknownTurnIsDropped_andAnUnreadSideFlagsTheElement() {
+        SketchParseResponse resp = parseWith("""
+                {"sheetKind":"HAND_DRAWN","rooms":[{"name":"Хол","confidence":"high","items":[
+                  {"type":"SURFACE","name":"Підлога","unit":"M2","confidence":"high","note":"",
+                   "planes":[{"shape":"poly","mode":"","values":{},
+                     "sides":[{"dir":"R","len":4},{"dir":"D","len":0},{"dir":"L","len":4},{"dir":"U","len":3}]}],
+                   "openings":[]},
+                  {"type":"SURFACE","name":"Стеля","unit":"M2","confidence":"high","note":"",
+                   "planes":[{"shape":"poly","mode":"","values":{},
+                     "sides":[{"dir":"R","len":4},{"dir":"NE","len":3},{"dir":"L","len":4},{"dir":"U","len":3}]}],
+                   "openings":[]}
+                ]}],"unitGuess":"м","warnings":[]}""");
+
+        List<SketchParseResponse.Item> items = resp.rooms().get(0).items();
+        // An unread side: the contour stays (a blank field to fill), the element is flagged.
+        assertThat(items.get(0).result()).isNull();
+        assertThat(items.get(0).confidence()).isEqualTo("low");
+        assertThat(items.get(0).payload().toString()).contains("\"mode\":\"RDLU\"").doesNotContain("\"s2\"");
+        // A turn that is not R/D/L/U is not this room: no plane, nothing computed.
+        assertThat(items.get(1).result()).isNull();
     }
 
     @Test

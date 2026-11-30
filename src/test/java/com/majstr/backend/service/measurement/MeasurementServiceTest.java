@@ -182,4 +182,47 @@ class MeasurementServiceTest {
 
         verify(itemRepository, never()).save(any());
     }
+
+    // ---- a sketch's wall whose height is not on the sheet ----------------------
+
+    @Test
+    void createFromSketch_keepsAWallWithoutItsHeightAsAToMeasureElementAtZero() throws Exception {
+        givenUser(Plan.PRO);
+        given(roomRepository.save(any(MeasurementRoom.class))).willAnswer(inv -> {
+            MeasurementRoom r = inv.getArgument(0);
+            r.setId(roomId);
+            return r;
+        });
+        JsonNode wall = mapper.readTree(
+                "{\"unit\":\"M\",\"segments\":[{\"shape\":\"rect\",\"values\":{\"a\":4.2}}],\"openings\":[]}");
+        willThrow(new MeasurementException("error.measurement.invalid"))
+                .given(calc).compute(MeasurementType.SURFACE, wall);
+
+        service.createFromSketch(objectId, ownerId, List.of(new com.majstr.backend.dto.SketchCommitRequest.Room(
+                "Кухня", List.of(new MeasurementItemRequest("Стіна 1", MeasurementType.SURFACE, wall, 0)))));
+
+        var saved = org.mockito.ArgumentCaptor.forClass(MeasurementItem.class);
+        verify(itemRepository).save(saved.capture());
+        assertThat(saved.getValue().getResult()).isEqualByComparingTo("0");
+        // The length the sheet gave stays, for the master to add the height to.
+        assertThat(saved.getValue().getPayload()).contains("4.2");
+    }
+
+    @Test
+    void createFromSketch_stillRefusesABrokenPartition() throws Exception {
+        givenUser(Plan.PRO);
+        given(roomRepository.save(any(MeasurementRoom.class))).willAnswer(inv -> {
+            MeasurementRoom r = inv.getArgument(0);
+            r.setId(roomId);
+            return r;
+        });
+        JsonNode broken = mapper.readTree("{\"height\":\"x\"}");
+        willThrow(new MeasurementException("error.measurement.invalid"))
+                .given(calc).compute(MeasurementType.PARTITION, broken);
+
+        assertThatThrownBy(() -> service.createFromSketch(objectId, ownerId, List.of(
+                new com.majstr.backend.dto.SketchCommitRequest.Room("Кухня", List.of(
+                        new MeasurementItemRequest("Перегородка", MeasurementType.PARTITION, broken, 0))))))
+                .isInstanceOf(MeasurementException.class);
+    }
 }

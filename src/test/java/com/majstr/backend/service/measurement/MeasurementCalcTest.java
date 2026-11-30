@@ -285,4 +285,47 @@ class MeasurementCalcTest {
         assertThatThrownBy(() -> calc.compute(MeasurementType.SURFACE, unit))
                 .isInstanceOf(MeasurementException.class);
     }
+
+    // ---- a contour walked side by side ("poly", owner 2026-11-30) ---------------
+
+    @Test
+    void poly_walksTheSidesAndShoelacesTheArea() {
+        // 4 × 3 with a 1 × 1 corner stepped in: R4 D2 L1 D1 L3 U3 → 12 − 1 = 11 m²
+        JsonNode p = node("""
+                {"unit":"M","segments":[{"shape":"poly","mode":"RDLDLU",
+                 "values":{"s1":4,"s2":2,"s3":1,"s4":1,"s5":3,"s6":3}}],"openings":[]}""");
+        assertThat(calc.compute(MeasurementType.SURFACE, p)).isEqualByComparingTo("11.000");
+    }
+
+    @Test
+    void poly_inCentimetresScalesLikeEveryShape() {
+        JsonNode p = node("""
+                {"unit":"CM","segments":[{"shape":"poly","mode":"RDLU",
+                 "values":{"s1":420,"s2":360,"s3":420,"s4":360}}],"openings":[]}""");
+        assertThat(calc.compute(MeasurementType.SURFACE, p)).isEqualByComparingTo("15.120");
+    }
+
+    @Test
+    void poly_aContourThatDoesNotCloseIsRefused_aTapeRoundingIsNot() {
+        // s1 misread 4,5 instead of 4: the walk misses its start by 0,5 m of 14,5 — a wrong side.
+        JsonNode open = node("""
+                {"unit":"M","segments":[{"shape":"poly","mode":"RDLDLU",
+                 "values":{"s1":4.5,"s2":2,"s3":1,"s4":1,"s5":3,"s6":3}}],"openings":[]}""");
+        assertThatThrownBy(() -> calc.compute(MeasurementType.SURFACE, open)).isInstanceOf(MeasurementException.class);
+        // 4,03: 3 cm off on 14 m — under the 1 % a tape rounds to.
+        JsonNode rounded = node("""
+                {"unit":"M","segments":[{"shape":"poly","mode":"RDLDLU",
+                 "values":{"s1":4.03,"s2":2,"s3":1,"s4":1,"s5":3,"s6":3}}],"openings":[]}""");
+        assertThat(calc.compute(MeasurementType.SURFACE, rounded)).isGreaterThan(java.math.BigDecimal.TEN);
+    }
+
+    @Test
+    void poly_aMissingSideOrABadWalkIsRefused() {
+        JsonNode missing = node("""
+                {"unit":"M","segments":[{"shape":"poly","mode":"RDLU","values":{"s1":4,"s2":3,"s3":4}}],"openings":[]}""");
+        assertThatThrownBy(() -> calc.compute(MeasurementType.SURFACE, missing)).isInstanceOf(MeasurementException.class);
+        JsonNode badMode = node("""
+                {"unit":"M","segments":[{"shape":"poly","mode":"RDX","values":{"s1":4,"s2":3,"s3":4}}],"openings":[]}""");
+        assertThatThrownBy(() -> calc.compute(MeasurementType.SURFACE, badMode)).isInstanceOf(MeasurementException.class);
+    }
 }
