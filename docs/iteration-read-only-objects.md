@@ -1,7 +1,7 @@
 # Objects past the FREE cap are view-only
 
 - **Status:** ✅ PUSHED 2026-11-28 — backend `a6f2340`, PWA `b034a06` (1.96.0). Step 2 (moved-in jobs count,
-  2026-11-30) 🛠 built, not pushed.
+  2026-11-30) ✅ pushed — backend `e996034`, PWA `366b537` (1.96.1).
 - **Migrations:** V230 (`projects.counts_in_cap` + its backfill); step 1 had none.
 - **PWA:** 1.96.0; step 2 1.96.1.
 - **Goal (owner, 2026-11-28):** a master buys PRO, makes 20 objects, lets PRO lapse — and keeps all 20 on
