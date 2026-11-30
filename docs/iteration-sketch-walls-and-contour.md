@@ -1,6 +1,6 @@
 # Sketch walls without a height, and «Контур по сторонах»
 
-- **Status:** 🛠 BUILT 2026-11-30, waiting for the owner's test — not committed («поки нічого не коміть»).
+- **Status:** ✅ PUSHED 2026-11-30 — backend `97e7bc4`, PWA `871228c` (1.97.0).
 - **Migrations:** none.
 - **PWA:** 1.97.0.
 - **Goal (owner, 2026-11-30, preparing lesson 2 «Заміри»):** two failures on a real master's sketch

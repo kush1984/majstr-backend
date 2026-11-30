@@ -1712,8 +1712,8 @@ one-line summary — keep the item in the file as a record.
 
 ### Surface shapes: L-shaped / arbitrary contours via vertex entry
 - **Status:** IN_PROGRESS (2026-11-30) — «Контур по сторонах» (`poly`) built: an orthogonal contour walked
-  side by side, arrows for directions, a closure check; the sketch returns it for complex rooms. Not
-  committed yet. Arbitrary angles stay open. See
+  side by side, arrows for directions, a closure check; the sketch returns it for complex rooms. Pushed
+  2026-11-30 (`97e7bc4`, PWA `871228c`). Arbitrary angles stay open. See
   [iteration-sketch-walls-and-contour.md](iteration-sketch-walls-and-contour.md).
 - **Since:** Surface-shapes iteration (2026-07-16)
 - **Context:** The five shapes cover the common cases. An L-shaped room or a bay window still has
