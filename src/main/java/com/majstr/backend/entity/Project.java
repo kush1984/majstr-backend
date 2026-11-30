@@ -85,7 +85,15 @@ public class Project {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
-    /** Set when «Перенести в Majstr» created this object (V201): outside the FREE lifetime cap. */
+    /** Took one of the FREE cap's slots (V230): every manual create not paid for, and a transferred
+     *  object made while a slot was free. {@code ObjectWriteGuard} keeps the first of THESE writable on
+     *  FREE. Set once, at creation. */
+    @Column(name = "counts_in_cap", nullable = false, updatable = false)
+    @Builder.Default
+    private boolean countsInCap = false;
+
+    /** Set when «Перенести в Majstr» created this object (V201): it takes a FREE slot only while one is
+     *  free (V230, {@link #countsInCap}). */
     @Column(name = "transferred_at", updatable = false)
     private Instant transferredAt;
 

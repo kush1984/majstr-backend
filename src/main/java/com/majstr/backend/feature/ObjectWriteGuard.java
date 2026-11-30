@@ -20,12 +20,12 @@ import java.util.function.Predicate;
  * ({@link Limit#MAX_PROJECTS}) used to guard only the create, so a lapsed PRO kept every object he
  * made — renamed for the next client, three fresh estimates each — and never paid again.
  *
- * <p>The rule, computed from the rows, nothing stored: on a plan with no object cap everything is
- * writable; otherwise an object is writable when it is the training sample, a one-off paid object
- * (V214), or one of the first {@code MAX_PROJECTS} objects he ever made
- * ({@link ProjectRepository#findCappedIdsOldestFirst}). A transferred object (V201) is outside the cap
- * and therefore never writable on FREE. Everything else is read-only: opened, shared, printed, its
- * money recorded, its client signing — but not changed.</p>
+ * <p>The rule, computed from the rows (only which object took a slot is stored): on a plan with no
+ * object cap everything is writable; otherwise an object is writable when it is the training sample, a
+ * one-off paid object (V214), or one of the first {@code MAX_PROJECTS} objects that took a FREE slot
+ * ({@link ProjectRepository#findCappedIdsOldestFirst}, V230 {@code counts_in_cap}) — of any origin: a
+ * transferred object (V201) takes a slot while one is free. Everything else is read-only: opened,
+ * shared, printed, its money recorded, its client signing — but not changed.</p>
  *
  * <p>Callers are the master's write doors on an object's content (estimates and their lines, acts,
  * photos, measurements, notes, tasks, the shopping list, the calculator's answers, the object's own

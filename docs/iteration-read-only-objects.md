@@ -1,17 +1,17 @@
 # Objects past the FREE cap are view-only
 
-- **Status:** ✅ PUSHED 2026-11-28 — backend `a6f2340`, PWA `b034a06` (1.96.0).
-- **Migrations:** none (computed from the rows: `projects.created_at`, `sample`, `paid_at`, `transferred_at`,
-  `estimates_created`).
-- **PWA:** 1.96.0.
+- **Status:** ✅ PUSHED 2026-11-28 — backend `a6f2340`, PWA `b034a06` (1.96.0). Step 2 (moved-in jobs count,
+  2026-11-30) 🛠 built, not pushed.
+- **Migrations:** V230 (`projects.counts_in_cap` + its backfill); step 1 had none.
+- **PWA:** 1.96.0; step 2 1.96.1.
 - **Goal (owner, 2026-11-28):** a master buys PRO, makes 20 objects, lets PRO lapse — and keeps all 20 on
   FREE, renamed for each new client, three fresh estimates each, sent, printed, acted. The FREE cap guarded
   only the CREATE, so the paywall never came back. The owner sees several masters with «вагон обʼєктів»,
   one of them on a paid plan with 10+ objects named nearly the same.
 - **Owner's decisions (2026-11-28):** past the first FREE objects an object is view-only; viewing, sharing,
   PDF stay; changing anything needs PRO; blocked at once on release, no grace (masters see the banner);
-  money stays recordable («думаю там такого не буде»); transferred objects are view-only too («покищо так
-  нехай буде»); the FREE estimate cap counts estimates EVER made on the object; the catalog and templates stay
+  money stays recordable («думаю там такого не буде»); transferred objects past the first two are view-only
+  (2026-11-30: «перші 2 будь-якого походження», step 2 below); the FREE estimate cap counts estimates EVER made on the object; the catalog and templates stay
   editable; and «розблокувати цей обʼєкт за 149 ₴» — a FREE master may buy one view-only object and keep it.
 
 ## The rule (`ObjectWriteGuard`)
@@ -21,12 +21,35 @@ An object is **writable** when any of these holds, else it is **view-only**:
 1. the owner's plan has no object cap (PRO, TEAM);
 2. it is the training sample «Приклад: …» (V197, outside the cap);
 3. it is a one-off paid object (V214, `paid_at`) — he paid for that one;
-4. it is one of the first `MAX_PROJECTS` (2) objects he ever made — `ProjectRepository.findCappedIdsOldestFirst`:
-   oldest `created_at` first (id breaks a tie), the sample, paid and transferred objects left out, **archived
-   and cancelled ones kept in** (or archiving one would promote the next).
+4. it is one of the first `MAX_PROJECTS` (2) objects that **took a FREE slot**, of any origin —
+   `ProjectRepository.findCappedIdsOldestFirst` over `counts_in_cap` (V230): oldest `created_at` first (id
+   breaks a tie), paid objects left out, **archived and cancelled ones kept in** (or archiving one would
+   promote the next).
 
-A transferred object (V201, outside the cap) is therefore never writable on FREE. Nothing is stored: a plan
-change flips every object at once, both ways.
+Only which object took a slot is stored; the rest is read from the rows, so a plan change flips every
+object at once, both ways.
+
+## Step 2 — moved-in jobs are «the first 2» too (2026-11-30, V230)
+
+Owner: «а якщо ми перенесли 10 і до цього не мали інших — то побачимо 2 на фрі і які саме?» → «перші 2
+будь-якого походження». In step 1 a transferred object never counted, so a newcomer who moved 10 jobs in saw
+all ten view-only while his two free slots stayed unused for new objects.
+
+- **A slot is a fact of creation, stored:** `projects.counts_in_cap`. A manual create takes one (unless paid);
+  the sample and a paid object never do; a transferred object takes one **while one is free**
+  (`LimitService.takeFreeSlotIfAny`: lifetime below the FREE cap, any plan, user row locked, never refuses,
+  never spends a credit) — and the lifetime counter grows with it, so «2 за весь час» means the same for
+  creating and for changing. Past that it is made outside the cap (view-only on FREE), as before.
+- **Example:** a newcomer moves 10 in → the 2 oldest are his two (writable), 8 view-only, «ви створили 2», a
+  new object by hand needs PRO or 149 ₴.
+- **V230 backfill** (prod data): every existing object takes `counts_in_cap = NOT (sample OR paid OR
+  transferred)`; then per master, while `lifetime_project_count < 2`, his OLDEST transferred objects take the
+  free slots and the counter grows by as many. A master who already made 2 by hand gets none — **nothing he
+  works in today becomes view-only**; only moved-in jobs that were view-only become writable. The cost: a
+  master who moved jobs in and made fewer than 2 by hand loses those unused create slots. Self-check: no
+  master holds more than 2 transferred slots. `V230BackfillIntegrationTest` re-runs the statement from the
+  file on seeded masters.
+- PWA 1.96.1: «Перенести в Majstr» refreshes `/api/plan/limits` after the commit.
 
 ## What is refused (403 `OBJECT_READ_ONLY`, «Цей обʼєкт лише для перегляду…»)
 

@@ -168,6 +168,31 @@ class ReadOnlyObjectsIntegrationTest extends IntegrationTestBase {
         assertThat(projectService.unlock(transferred, master.getId()).readOnly()).isFalse();
     }
 
+    @Test
+    void aNewcomerWhoMovedHisJobsInWorksInTheFirstTwo_ofAnyOrigin() {
+        String unique = UUID.randomUUID().toString();
+        String email = unique + "@majstr.test";
+        User newcomer = userRepository.save(User.builder()
+                .email(email).emailCanonical(email).passwordHash("x").fullName("Новачок").emailVerified(true)
+                .plan(Plan.FREE).role(Role.USER).referralCode(unique.substring(0, 10))
+                .build());
+        UUID[] moved = new UUID[3];
+        for (int i = 0; i < 3; i++) {
+            moved[i] = projectService.createTransferred("Перенесений " + i, null, null, newcomer.getId()).getId();
+            jdbc.update("UPDATE projects SET created_at = ? WHERE id = ?",
+                    java.sql.Timestamp.from(Instant.now().minus(10 - i, ChronoUnit.DAYS)), moved[i]);
+        }
+
+        assertThat(projectService.get(moved[0], newcomer.getId()).readOnly()).isFalse();
+        assertThat(projectService.get(moved[1], newcomer.getId()).readOnly()).isFalse();
+        assertThat(projectService.get(moved[2], newcomer.getId()).readOnly()).isTrue();
+        // The two moved-in jobs ARE his two free objects: a third by hand needs PRO or 149 ₴.
+        assertThat(jdbc.queryForObject("SELECT lifetime_project_count FROM users WHERE id = ?", Integer.class,
+                newcomer.getId())).isEqualTo(2);
+        assertThatThrownBy(() -> projectService.create(new ProjectRequest("Новий", null, null, null),
+                newcomer.getId())).isInstanceOf(LimitExceededException.class);
+    }
+
     private UUID made(String name, int daysAgo) {
         UUID id = projectService.create(new ProjectRequest(name, null, null, null), master.getId()).id();
         jdbc.update("UPDATE projects SET created_at = ? WHERE id = ?",

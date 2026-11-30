@@ -84,6 +84,26 @@ class LimitServiceTest {
         assertThatCode(() -> limitService.reserveProjectSlot(userId)).doesNotThrowAnyException();
     }
 
+    // ---- a transferred object's slot (V230) --------------------------------
+
+    @Test
+    void takeFreeSlotIfAny_takesOneWhileTheFreeCapHasRoom_onAnyPlan() {
+        User user = givenUserWithLifetime(Plan.PRO, 1);
+
+        assertThat(limitService.takeFreeSlotIfAny(userId)).isTrue();
+        assertThat(user.getLifetimeProjectCount()).isEqualTo(2);
+    }
+
+    @Test
+    void takeFreeSlotIfAny_atTheCapNeitherRefusesNorSpendsACredit() {
+        User user = givenUserWithLifetime(Plan.FREE, 2);
+        user.setObjectCredits(1);
+
+        assertThat(limitService.takeFreeSlotIfAny(userId)).isFalse();
+        assertThat(user.getLifetimeProjectCount()).isEqualTo(2);
+        assertThat(user.getObjectCredits()).isEqualTo(1);
+    }
+
     // ---- per-project estimate limit (FREE) ---------------------------------
 
     @Test

@@ -30,13 +30,13 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
     long countByOwnerIdAndTransferredAtIsNotNull(UUID ownerId);
 
     /**
-     * The master's objects in the order they count toward the FREE cap — oldest first, outside the
-     * cap left out: the training sample (V197), a one-off paid object (V214, writable on its own) and
-     * a transferred one (V201, never writable on FREE). Archived rows stay in, or archiving would move
-     * the next object up. {@code ObjectWriteGuard} takes the first N.
+     * The master's objects that took a FREE slot (V230 {@code counts_in_cap}: manual creates and the
+     * transferred objects made while a slot was free), oldest first; a one-off paid object (V214) is
+     * writable on its own. Archived rows stay in, or archiving would move the next object up.
+     * {@code ObjectWriteGuard} takes the first N.
      */
-    @Query("SELECT p.id FROM Project p WHERE p.owner.id = :ownerId AND p.sample = false"
-            + " AND p.paidAt IS NULL AND p.transferredAt IS NULL ORDER BY p.createdAt ASC, p.id ASC")
+    @Query("SELECT p.id FROM Project p WHERE p.owner.id = :ownerId AND p.countsInCap = true"
+            + " AND p.paidAt IS NULL ORDER BY p.createdAt ASC, p.id ASC")
     List<UUID> findCappedIdsOldestFirst(@Param("ownerId") UUID ownerId,
                                         org.springframework.data.domain.Pageable page);
 

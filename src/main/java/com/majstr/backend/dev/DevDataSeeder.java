@@ -142,6 +142,7 @@ public class DevDataSeeder implements ApplicationRunner {
                 .address("вул. Хрещатик 1, кв. 25, Київ")
                 .description("Електромонтаж під ключ: щиток, розетки, освітлення")
                 .status(ProjectStatus.ESTIMATING)
+                .countsInCap(true)
                 .build());
 
         Estimate estimate = estimateRepository.save(Estimate.builder()

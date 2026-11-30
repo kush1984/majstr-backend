@@ -101,18 +101,21 @@ public class ProjectService {
                 .description(normalize(req.description()))
                 .status(ProjectStatus.DRAFT)
                 .paidAt(paid ? Instant.now() : null)
+                .countsInCap(!paid)
                 .build();
         // A brand-new project has no estimate yet, so the card summary is null.
         return ProjectResponse.from(projectRepository.save(project));
     }
 
     /**
-     * An object «Перенести в Majstr» creates (V201): the master's EXISTING job moving in, so it is
-     * outside the FREE lifetime cap (owner's decision) — no slot is reserved, the row is stamped
-     * {@code transferred_at} instead, and {@code TransferService} bounds how many there may be.
+     * An object «Перенести в Majstr» creates (V201): the master's EXISTING job moving in. It takes a FREE
+     * slot while one is free (V230, owner 2026-11-30: «перші 2 будь-якого походження»), so a newcomer's
+     * first moved-in jobs stay workable on FREE; past that it is made outside the cap — never refused, no
+     * credit spent — and {@code TransferService} bounds how many there may be.
      */
     @Transactional
     public Project createTransferred(String name, String address, UUID clientId, UUID ownerId) {
+        boolean slot = limitService.takeFreeSlotIfAny(ownerId);
         User owner = userRepository.getReferenceById(ownerId);
         Client client = clientId == null ? null : clientService.loadOwned(clientId, ownerId);
         return projectRepository.save(Project.builder()
@@ -122,6 +125,7 @@ public class ProjectService {
                 .address(normalize(address))
                 .status(ProjectStatus.DRAFT)
                 .transferredAt(java.time.Instant.now())
+                .countsInCap(slot)
                 .build());
     }
 

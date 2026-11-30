@@ -621,9 +621,10 @@ one-line summary — keep the item in the file as a record.
 ---
 
 ### «Перенести в Majstr» skips the FREE object cap — bounded, not closed
-- **Status:** OPEN — narrowed 2026-11-28: a transferred object is view-only on FREE
-  ([iteration-read-only-objects.md](iteration-read-only-objects.md)), so the door now gives history to
-  look at and share, not objects to work in. Still uncapped by the lifetime count.
+- **Status:** OPEN — narrowed 2026-11-28/30 ([iteration-read-only-objects.md](iteration-read-only-objects.md)):
+  a transferred object takes a FREE slot while one is free (V230) and the rest are view-only on FREE, so
+  the door gives history to look at and share, not extra objects to work in. Still bounded by
+  `MAX_TRANSFERRED_OBJECTS` (50), not refused at the cap.
 - **Since:** Transfer iteration (2026-11-12, V201)
 - **Context:** The owner chose that objects created by moving existing estimates in do not count
   toward the FREE lifetime cap (`projects.transferred_at`). That is a door around the cap: any

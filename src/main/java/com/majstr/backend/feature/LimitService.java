@@ -84,6 +84,26 @@ public class LimitService {
     }
 
     /**
+     * A FREE slot for an object «Перенести в Majstr» creates (V230): taken while the master's lifetime
+     * count is below the FREE object cap, whatever his plan — so a newcomer's first moved-in jobs are the
+     * ones he works in. Never refuses and never spends a bought object credit: past the cap the object is
+     * simply made outside it (view-only on FREE). Same user-row lock as {@link #reserveProjectSlot}.
+     *
+     * @return true when this object took a slot — the caller marks it {@code counts_in_cap}
+     */
+    @Transactional
+    public boolean takeFreeSlotIfAny(UUID userId) {
+        User user = userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
+        int freeCap = PlanConfig.limit(Plan.FREE, Limit.MAX_PROJECTS);
+        if (freeCap < 0 || user.getLifetimeProjectCount() >= freeCap) {
+            return false;
+        }
+        user.setLifetimeProjectCount(user.getLifetimeProjectCount() + 1);
+        return true;
+    }
+
+    /**
      * The door for a NEW estimate on an object: the object must be one the master may still change
      * ({@link ObjectWriteGuard}), and the per-object estimate cap (FREE) must have room. The caller
      * must have already verified the project belongs to the user.
