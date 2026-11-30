@@ -102,7 +102,7 @@ answer showed two real faults, fixed:
 - The bottom room genuinely does not close (Σ down 4,69 vs Σ up 4,27 on the sheet): it stays a contour
   with the gap shown, for the master to resolve.
 
-## Step 4 — the same answer every time (2026-11-30, before lesson 2) 🛠 not committed
+## Step 4 — the same answer every time (2026-11-30, before lesson 2) ✅ pushed (`03446e3`, PWA `daeea4c`)
 
 Owner: «ми до конкретного ескізу не привязуємось … завтра урок а воно працює через раз». Prod used the
 default model for every AI flow (only `ANTHROPIC_API_KEY` is set on Railway): `claude-sonnet-5-5`.
@@ -123,7 +123,7 @@ No read came back with an empty room (the owner's prod screenshot was not reprod
   again — on this sketch it was the sheet in 5 of 6 reads, and a second read only doubled the wait
   (~40 s → ~75 s).
 
-**The pre-lesson check (PWA 1.97.2)** — the measurement chain walked end to end; found and fixed:
+**The pre-lesson check (PWA 1.97.2, `daeea4c`)** — the measurement chain walked end to end; found and fixed:
 - **A sketch with one room that does not close could not be saved at all**: its floor and ceiling had no
   area, so «Додати до замірів» stayed off until the master deleted them. Now an open contour
   (`isOpenContour`) and a wall with only one of its two sizes (`isPartialRect`) are saved «to measure»
