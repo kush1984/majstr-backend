@@ -63,7 +63,7 @@
   (`TEMP_FREE_GETS_MEASUREMENTS_AND_ECONOMY`) — a FREE master on a site with no signal found an object he
   had not opened online with no measurements.
 
-## Step 2 — the model reads, the system builds (2026-11-30, PWA 1.97.1) 🛠 not committed
+## Step 2 — the model reads, the system builds (2026-11-30, PWA 1.97.1) ✅ pushed (`3f6f687`, PWA `5861b91`)
 
 Owner, testing step 1 on the lesson sketch: the same kind of room came back once as «Г-подібна», once as
 a contour; «нам треба в ШІ брати тільки те що застосунок сам не може знайти чи обчислити … щоб якщо 2 рази
