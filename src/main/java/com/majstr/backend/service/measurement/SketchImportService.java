@@ -16,6 +16,7 @@ import com.majstr.backend.service.ProjectService;
 import com.majstr.backend.service.ai.AiInput;
 import com.majstr.backend.service.ai.AiExtractors;
 import com.majstr.backend.service.ai.AiFlow;
+import com.majstr.backend.service.ai.JsonExtractor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -108,8 +109,54 @@ public class SketchImportService {
                 ? "Recognise this photographed sheet into rooms, surfaces and their sizes."
                 : "The " + uploads.size() + " sheets above are the same flat. Read them together into"
                         + " rooms, surfaces and their sizes, and return each room once."));
-        String json = extractors.forFlow(AiFlow.SKETCH).requestJson(content, SKETCH_PROMPT, SCHEMA);
-        return toReview(json);
+        JsonExtractor reader = extractors.forFlow(AiFlow.SKETCH);
+        SketchParseResponse first = toReview(reader.requestJson(content, SKETCH_PROMPT, SCHEMA));
+        if (!needsSecondRead(first)) {
+            return first;
+        }
+        // The model reads a hand-drawn sheet differently from run to run (owner, 2026-11-30: one
+        // nameless empty room on prod, four rooms locally, the same sketch and model). An answer the
+        // system can see is broken — an empty room, a walk that does not close — gets one more read,
+        // and the better of the two is shown. A second failure is shown as it is, flagged.
+        log.info("Sketch: first read incomplete ({} of {} rooms complete), reading again",
+                completeRooms(first), first.rooms().size());
+        SketchParseResponse second;
+        try {
+            second = toReview(reader.requestJson(content, SKETCH_PROMPT, SCHEMA));
+        } catch (RuntimeException e) {
+            return first; // the first read is still something to review
+        }
+        return completeRooms(second) > completeRooms(first) ? second : first;
+    }
+
+    /**
+     * A hand-drawn answer worth a second read: no rooms, or a room with nothing in it — the model
+     * failing, not the sheet. An outline that does not close is NOT read again: on a real sketch it is
+     * usually the sheet's own figures that disagree (measured 2026-11-30: 5 of 6 reads of the lesson
+     * sketch, both models), so a second read only doubles the wait; the master sees the gap and fixes it.
+     */
+    static boolean needsSecondRead(SketchParseResponse r) {
+        if (!"HAND_DRAWN".equals(r.sheetKind())) {
+            return false; // a printed plan is named and handed over, not read
+        }
+        return r.rooms().isEmpty() || r.rooms().stream().anyMatch(room -> room.items().isEmpty());
+    }
+
+    /**
+     * Rooms the system could complete: something in it, and its floor (when it has one) an area —
+     * a walk that closed with every side read. Walls waiting for a height do not count against it:
+     * a missing height is the sheet's, not the read's.
+     */
+    static int completeRooms(SketchParseResponse r) {
+        int n = 0;
+        for (SketchParseResponse.Room room : r.rooms()) {
+            if (room.items().isEmpty()) continue;
+            boolean floorOk = room.items().stream()
+                    .filter(i -> "Підлога".equals(i.name()))
+                    .allMatch(i -> i.result() != null);
+            if (floorOk) n++;
+        }
+        return n;
     }
 
     // ---- commit ---------------------------------------------------------------
@@ -150,12 +197,23 @@ public class SketchImportService {
             List<Object> outline = asList(rm.get("outline"));
             boolean built = !outline.isEmpty();
             if (built) {
-                for (Map<String, Object> im : roomFromOutline(outline, rm.get("height"),
-                        conf(rm.get("confidence")), str(rm.get("note")))) {
+                List<Map<String, Object>> sides = sidesOf(outline);
+                String confidence = conf(rm.get("confidence"));
+                String note = str(rm.get("note"));
+                List<Integer> derived = closeTheWalk(sides);
+                if (!derived.isEmpty()) {
+                    // Computed, not read: the master checks it against the sheet.
+                    confidence = "low";
+                    String said = "сторону " + derived.stream().map(i -> String.valueOf(i + 1))
+                            .reduce((x, y) -> x + " і " + y).orElse("")
+                            + " пораховано із замикання контуру — звірте з аркушем";
+                    note = note == null || note.isBlank() ? said : note + "; " + said;
+                }
+                for (Map<String, Object> im : roomFromOutline(sides, rm.get("height"), confidence, note)) {
                     SketchParseResponse.Item item = mapItem(im, unitGuess, factor);
                     if (item != null) items.add(item);
                 }
-                SketchParseResponse.Item perimeter = perimeterOf(outline, factor);
+                SketchParseResponse.Item perimeter = perimeterOf(new ArrayList<>(sides), factor);
                 if (perimeter != null) items.add(perimeter);
             }
             for (Map<String, Object> im : splitWalls(asList(rm.get("items")))) {
@@ -164,6 +222,11 @@ public class SketchImportService {
                 if (built && isRoomShell(str(im.get("name")))) continue;
                 SketchParseResponse.Item item = mapItem(im, unitGuess, factor);
                 if (item != null) items.add(item);
+            }
+            if (items.isEmpty()) {
+                // A room with nothing in it is the model failing, not the sheet: keep its answer.
+                log.warn("Sketch: room {} came back empty — model answer: {}", roomNo,
+                        json.length() > 4000 ? json.substring(0, 4000) + "…" : json);
             }
             rooms.add(new SketchParseResponse.Room(roomName, conf(rm.get("confidence")), items));
         }
@@ -350,10 +413,8 @@ public class SketchImportService {
      * the model saw in that side. A missing height leaves every wall at b = 0 and says so. The result
      * is in the same raw shape the model's items use, so {@link #mapItem} computes and checks them all.
      */
-    static List<Map<String, Object>> roomFromOutline(List<Object> outline, Object rawHeight,
-                                                     String roomConfidence, String roomNote) {
-        Double height = dbl(rawHeight);
-        boolean hasHeight = height != null && height > 0;
+    /** The model's outline as editable side maps — {@link #closeTheWalk} fills them in place. */
+    static List<Map<String, Object>> sidesOf(List<Object> outline) {
         List<Map<String, Object>> sides = new ArrayList<>();
         for (Object so : outline) {
             if (so instanceof Map<?, ?> sm) {
@@ -362,6 +423,13 @@ public class SketchImportService {
                 sides.add(side);
             }
         }
+        return sides;
+    }
+
+    static List<Map<String, Object>> roomFromOutline(List<Map<String, Object>> sides, Object rawHeight,
+                                                     String roomConfidence, String roomNote) {
+        Double height = dbl(rawHeight);
+        boolean hasHeight = height != null && height > 0;
         List<Map<String, Object>> out = new ArrayList<>();
         for (String name : List.of("Підлога", "Стеля")) {
             Map<String, Object> plane = new LinkedHashMap<>();
@@ -384,6 +452,44 @@ public class SketchImportService {
                     hasHeight ? roomConfidence : "low", hasHeight ? "" : NO_HEIGHT_NOTE));
         }
         return out;
+    }
+
+    /**
+     * A side the model could not read is often not unknown at all: a walk with right angles must come
+     * back to its start, so the lengths across add up to zero and so do the lengths down. When exactly
+     * ONE side along an axis is missing, that axis's balance IS its length (owner, 2026-11-30: «по
+     * максимуму самим рахувати»). Filled in place; returns the indexes filled. Two unknowns on an axis,
+     * or a balance pointing the wrong way, leave the sides as they are — a guess is not a measurement.
+     */
+    static List<Integer> closeTheWalk(List<Map<String, Object>> sides) {
+        List<Integer> filled = new ArrayList<>();
+        for (String axis : List.of("RL", "DU")) {
+            double balance = 0; // + along the axis's first letter
+            Integer unknown = null;
+            int unknowns = 0;
+            for (int i = 0; i < sides.size(); i++) {
+                String dir = str(sides.get(i).get("dir"));
+                if (dir == null) return List.of();
+                char d = dir.trim().toUpperCase(Locale.ROOT).charAt(0);
+                if (axis.indexOf(d) < 0) continue;
+                Double len = dbl(sides.get(i).get("len"));
+                if (len == null || len <= 0) {
+                    unknowns++;
+                    unknown = i;
+                } else {
+                    balance += d == axis.charAt(0) ? len : -len;
+                }
+            }
+            if (unknowns != 1) continue;
+            char d = str(sides.get(unknown).get("dir")).trim().toUpperCase(Locale.ROOT).charAt(0);
+            double len = d == axis.charAt(0) ? -balance : balance;
+            if (len > 0) {
+                sides.get(unknown).put("len", Math.round(len * 1000) / 1000.0);
+                filled.add(unknown);
+            }
+        }
+        filled.sort(Integer::compare);
+        return filled;
     }
 
     private static Map<String, Object> element(String name, List<Object> planes, List<Object> openings,
@@ -470,17 +576,23 @@ public class SketchImportService {
             double big = Collections.max(across);
             double tall = Collections.max(down);
             double cut = big * tall - area; // the stepped-in corner's area
+            // The cut corner is the pair of shorter sides whose product is that area. A tape-rounded
+            // walk (5,01 against 5,00) closes within the tolerance but not exactly, so the closest pair
+            // wins, within the same tolerance's share of the gabarit's area.
             Double a = null;
             Double b = null;
+            double best = Double.MAX_VALUE;
             for (double w : across) {
                 for (double h : down) {
-                    if (w < big && h < tall && Math.abs(w * h - cut) <= 1e-6 * Math.max(1, big * tall)) {
+                    double miss = Math.abs(w * h - cut);
+                    if (w < big && h < tall && miss < best) {
+                        best = miss;
                         a = w;
                         b = h;
                     }
                 }
             }
-            if (a == null) {
+            if (a == null || best > 2 * Shapes.POLY_CLOSE_TOLERANCE * big * tall) {
                 return null;
             }
             figure.put("shape", "lshape");

@@ -152,7 +152,7 @@ class SketchImportServiceTest {
                 {"sheetKind":"HAND_DRAWN","rooms":[],"unitGuess":"м","warnings":[]}""");
         ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Map<String, Object>> schema = ArgumentCaptor.forClass(Map.class);
-        verify(extractor).requestJson(anyList(), prompt.capture(), schema.capture());
+        verify(extractor, org.mockito.Mockito.atLeastOnce()).requestJson(anyList(), prompt.capture(), schema.capture());
 
         // The model READS (an outline walk, a height, openings per side); the system builds the figure.
         assertThat(prompt.getValue()).contains("\"lshape\"").contains("YOU READ, THE SYSTEM BUILDS").contains("outline");
@@ -226,6 +226,95 @@ class SketchImportServiceTest {
         assertThat(wall.note()).isEqualTo("висоту не вказано");
         assertThat(wall.payload().toString()).contains("\"a\":4.2").doesNotContain("\"b\"");
         assertThat(resp.rooms().get(0).items().get(0).result()).isEqualByComparingTo("15.120");
+    }
+
+    @Test
+    void theLessonSketchAsSonnetReadIt_everyRoomGetsItsFigure() {
+        // The model's real answer on Lesson2/…/1_Ескіз_замірника (2026-11-30), sides only.
+        String top = room("", 0, String.join(",", side("R", 4.85), side("D", 2.95), side("L", 5.01),
+                side("U", 0), side("R", 0), side("U", 1.95)));
+        String middle = room("", 0, String.join(",", side("R", 4.38), side("D", 2.97), side("L", 5.0),
+                side("U", 1.24), side("R", 0.63), side("U", 1.73)));
+        String left = room("", 0, String.join(",", side("R", 1.01), side("D", 4.07), side("L", 2.25),
+                side("U", 1.76), side("R", 1.23), side("U", 2.32)));
+        SketchParseResponse resp = parseWith("""
+                {"sheetKind":"HAND_DRAWN","rooms":[%s,%s,%s],"unitGuess":"м","warnings":[]}""".formatted(top, middle, left));
+
+        // Top: two sides unread — each the only unknown on its axis, so the walk gives them:
+        // R 4,85 + ? = L 5,01 → 0,16; D 2,95 = ? + 1,95 → 1,00. An L, flagged for a check.
+        SketchParseResponse.Item topFloor = resp.rooms().get(0).items().get(0);
+        assertThat(topFloor.payload().toString()).contains("\"shape\":\"lshape\"");
+        assertThat(topFloor.result()).isNotNull();
+        assertThat(topFloor.confidence()).isEqualTo("low");
+        assertThat(topFloor.note()).contains("сторону 4 і 5 пораховано");
+        assertThat(resp.rooms().get(0).items()).filteredOn(i -> i.name().equals("Периметр")).hasSize(1);
+
+        // Middle and left: 5,01 against 5,00 is a tape, not a different room — both are Ls.
+        assertThat(resp.rooms().get(1).items().get(0).payload().toString()).contains("\"shape\":\"lshape\"");
+        assertThat(resp.rooms().get(2).items().get(0).payload().toString()).contains("\"shape\":\"lshape\"");
+    }
+
+    @Test
+    void twoUnknownsOnOneAxisAreNotGuessed() {
+        SketchParseResponse resp = parseWith("""
+                {"sheetKind":"HAND_DRAWN","rooms":[%s],"unitGuess":"м","warnings":[]}"""
+                .formatted(room("Хол", 2.7, String.join(",", side("R", 0), side("D", 2), side("L", 0), side("U", 2)))));
+
+        SketchParseResponse.Item floor = resp.rooms().get(0).items().get(0);
+        assertThat(floor.result()).isNull();
+        assertThat(resp.rooms().get(0).items()).noneMatch(i -> i.name().equals("Периметр"));
+    }
+
+    // ---- a broken read gets one more ----------------------------------------------------------
+
+    @Test
+    void anEmptyRoomIsReadAgain_andTheBetterReadIsShown() {
+        String empty = """
+                {"sheetKind":"HAND_DRAWN","rooms":[{"name":"","confidence":"low","note":"","height":0,"outline":[],"items":[]}],
+                 "unitGuess":"м","warnings":[]}""";
+        String good = """
+                {"sheetKind":"HAND_DRAWN","rooms":[%s],"unitGuess":"м","warnings":[]}"""
+                .formatted(room("Кухня", 2.7, String.join(",", side("R", 4.2), side("D", 3.6), side("L", 4.2), side("U", 3.6))));
+        given(extractor.requestJson(anyList(), any(), any())).willReturn(empty, good);
+
+        SketchParseResponse resp = service.parse(ownerId, objectId, List.of(sheet("sketch.jpg")));
+
+        assertThat(resp.rooms()).singleElement().extracting(SketchParseResponse.Room::name).isEqualTo("Кухня");
+        verify(extractor, org.mockito.Mockito.times(2)).requestJson(anyList(), any(), any());
+    }
+
+    @Test
+    void aGoodReadIsNotReadTwice_andAWorseSecondReadIsNotShown() {
+        String good = """
+                {"sheetKind":"HAND_DRAWN","rooms":[%s],"unitGuess":"м","warnings":[]}"""
+                .formatted(room("Кухня", 2.7, String.join(",", side("R", 4.2), side("D", 3.6), side("L", 4.2), side("U", 3.6))));
+        given(extractor.requestJson(anyList(), any(), any())).willReturn(good);
+        service.parse(ownerId, objectId, List.of(sheet("sketch.jpg")));
+        verify(extractor, org.mockito.Mockito.times(1)).requestJson(anyList(), any(), any());
+
+        // A walk that does not close is the sheet's figures, not a failed read: shown, not read again.
+        String open = """
+                {"sheetKind":"HAND_DRAWN","rooms":[%s,%s],"unitGuess":"м","warnings":[]}"""
+                .formatted(room("Кухня", 2.7, String.join(",", side("R", 4.2), side("D", 3.6), side("L", 4.2), side("U", 3.6))),
+                        room("Хол", 2.7, String.join(",", side("R", 3), side("D", 2), side("L", 2), side("U", 2))));
+        org.mockito.Mockito.reset(extractor);
+        given(extractor.requestJson(anyList(), any(), any())).willReturn(open);
+        SketchParseResponse resp = service.parse(ownerId, objectId, List.of(sheet("sketch.jpg")));
+        assertThat(resp.rooms()).hasSize(2);
+        verify(extractor, org.mockito.Mockito.times(1)).requestJson(anyList(), any(), any());
+
+        // An empty room is read again; a second read with fewer complete rooms loses to the first.
+        String oneEmpty = """
+                {"sheetKind":"HAND_DRAWN","rooms":[%s,{"name":"","confidence":"low","note":"","height":0,"outline":[],"items":[]}],
+                 "unitGuess":"м","warnings":[]}"""
+                .formatted(room("Кухня", 2.7, String.join(",", side("R", 4.2), side("D", 3.6), side("L", 4.2), side("U", 3.6))));
+        String worse = """
+                {"sheetKind":"HAND_DRAWN","rooms":[],"unitGuess":"м","warnings":[]}""";
+        org.mockito.Mockito.reset(extractor);
+        given(extractor.requestJson(anyList(), any(), any())).willReturn(oneEmpty, worse);
+        resp = service.parse(ownerId, objectId, List.of(sheet("sketch.jpg")));
+        assertThat(resp.rooms()).hasSize(2);
+        verify(extractor, org.mockito.Mockito.times(2)).requestJson(anyList(), any(), any());
     }
 
     @Test
@@ -414,7 +503,7 @@ class SketchImportServiceTest {
         // sizes on another, which is the whole reason a set is picked at once.
         given(extractor.requestJson(anyList(), any(), any()))
                 .willReturn("""
-                        {"sheetKind":"HAND_DRAWN","rooms":[],"unitGuess":"м","warnings":[]}""");
+                        {"sheetKind":"PRINTED_PLAN","rooms":[],"unitGuess":"м","warnings":[]}""");
 
         service.parse(ownerId, objectId,
                 List.of(sheet("floor-1.jpg"), sheet("floor-2.jpg"), sheet("schedule.jpg")));
@@ -433,7 +522,7 @@ class SketchImportServiceTest {
     void aSingleSheetIsSentWithNoSheetLabelling() {
         given(extractor.requestJson(anyList(), any(), any()))
                 .willReturn("""
-                        {"sheetKind":"HAND_DRAWN","rooms":[],"unitGuess":"м","warnings":[]}""");
+                        {"sheetKind":"PRINTED_PLAN","rooms":[],"unitGuess":"м","warnings":[]}""");
 
         service.parse(ownerId, objectId, List.of(sheet("plan.jpg")));
 

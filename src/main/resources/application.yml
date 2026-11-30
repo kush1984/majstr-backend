@@ -321,7 +321,10 @@ app:
       # The client's bank receipt behind «Я оплатив» (V217): amount, recipient, date, status — a few
       # fields, read on every notice and paid for by us (FREE masters included), so the small model.
       payment-receipt: ${AI_FLOW_PAYMENT_RECEIPT:anthropic:claude-haiku-5-5}
-      sketch: ${AI_FLOW_SKETCH:}
+      # Opus, pinned (owner, 2026-11-30): 3 reads of the lesson sketch per model — Opus read every
+      # room the same way each time, Sonnet misread one digit in two runs of three. A drawing read
+      # once per sketch, so the stronger model costs little and saves the master a check.
+      sketch: ${AI_FLOW_SKETCH:anthropic:claude-opus-5-5}
       electrical: ${AI_FLOW_ELECTRICAL:}
       project-docs: ${AI_FLOW_PROJECT_DOCS:}
       # Reads titles from text, never a drawing — the first flow worth pointing at a cheap model.

@@ -84,3 +84,56 @@ a contour; «нам треба в ШІ брати тільки те що зас�
 - **PWA:** «Підставити» clears the wall's «перевірте» and «висоту не вказано».
 - The same reading always gives the same figures; only a misread digit can differ between two runs.
 
+## Step 3 — what the walk itself says (2026-11-30) 🛠 not committed
+
+The owner's prod run of the lesson sketch came back as ONE nameless room with nothing in it, while its
+warnings said the outlines were read. Locally (claude-sonnet-5-5, the same sketch, the same prompt) the
+model returned all four rooms — so the prod answer is not reproduced; which model the sketch flow uses on
+Railway (`AI_FLOW_SKETCH`, else `AI_PROVIDER`/`ANTHROPIC_MODEL`) is the owner's to check. The local
+answer showed two real faults, fixed:
+
+- **A side the model left 0 is computed when the walk says it** (`closeTheWalk`): along each axis the
+  lengths must balance, so ONE unknown side per axis IS that balance. The room is then flagged low with
+  «сторону N пораховано із замикання контуру — звірте з аркушем». Two unknowns on an axis stay unknown.
+  The top room (R4,85 D2,95 L5,01 U? R? U1,95) becomes an L of 14,47 m².
+- **An L is recognised on a tape-rounded walk** (5,01 against 5,00): the cut corner is the closest pair,
+  within 2 × the closure tolerance of the gabarit's area — the middle and left rooms are Ls again.
+- **A room that comes back empty logs the model's answer** (first 4000 chars), so the next one can be read.
+- The bottom room genuinely does not close (Σ down 4,69 vs Σ up 4,27 on the sheet): it stays a contour
+  with the gap shown, for the master to resolve.
+
+## Step 4 — the same answer every time (2026-11-30, before lesson 2) 🛠 not committed
+
+Owner: «ми до конкретного ескізу не привязуємось … завтра урок а воно працює через раз». Prod used the
+default model for every AI flow (only `ANTHROPIC_API_KEY` is set on Railway): `claude-sonnet-5-5`.
+
+**Measured** — the lesson sketch, 3 reads per model, through the real service:
+
+| | rooms 1, 2 (L) | room 3 (L) | room 4 (contour) |
+|---|---|---|---|
+| Sonnet 5.5 ×3 | identical | 6,28 / 6,30 / 6,28 — a digit read two ways | open ×2, once «closed» at 23,45 with a side missed |
+| Opus 5.5 ×3 | identical | identical | open ×3 (the sheet's own sides disagree by ~0,4 m) |
+
+No read came back with an empty room (the owner's prod screenshot was not reproduced).
+
+- **The sketch flow is pinned to Opus** (`ai.flows.sketch` default `anthropic:claude-opus-5-5`, owner's
+  decision); `AI_FLOW_SKETCH` still overrides it.
+- **One more read when the model fails** (`needsSecondRead`): no rooms, or a room with nothing in it.
+  The better of the two (more complete rooms) is shown. An outline that does not close is NOT read
+  again — on this sketch it was the sheet in 5 of 6 reads, and a second read only doubled the wait
+  (~40 s → ~75 s).
+
+**The pre-lesson check (PWA 1.97.2)** — the measurement chain walked end to end; found and fixed:
+- **A sketch with one room that does not close could not be saved at all**: its floor and ceiling had no
+  area, so «Додати до замірів» stayed off until the master deleted them. Now an open contour
+  (`isOpenContour`) and a wall with only one of its two sizes (`isPartialRect`) are saved «to measure»
+  and finished in «Заміри» (the server already kept them at 0). Checked: 9 elements, two rooms, one
+  open — the button is on.
+- **Offline, a length-mode run read double** when «Низ» was ticked: the PWA's `measurementCalc.linear`
+  ignored `mode: 'length'` that the server honours. Mirrored now (test pins it, and a «poly» offline).
+- Confirmed, no change: FREE sees «Взяти із замірів» (`TEMP_FREE_GETS_MEASUREMENTS_AND_ECONOMY`); the
+  manual editor offers «Контур по сторонах»; a «to measure» element is greyed and not pickable; the
+  room's header area reads its «Підлога».
+- Known, not changed: switching the sheet's unit dial in the review rescales surfaces only — a
+  «Периметр», partition or reveal stays in the unit the model guessed (as before this work).
+
