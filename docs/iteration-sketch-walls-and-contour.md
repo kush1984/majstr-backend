@@ -179,7 +179,7 @@ copies, the system builds the room from the walk.
 Not done: a passport window/door has no size, so walls carry no openings; a room whose own chain is not
 printed comes back with sides 0 and a floor «розміри прочитано не всі». A designer's plan stays refused.
 
-## Step 6 — a second sketch goes after the first, not between (2026-12-01)
+## Step 6 — a second sketch goes after the first, not between (2026-12-01) ✅ pushed (`f4189e4`, PWA `03bcd72`)
 
 Owner: «взяв ескіз 4 і добавив 4 приміщення, потім взяв ескіз 1 … я не отримав 8 приміщень … тихо
 перезатирає?». Reproduced end to end (local backend + PWA, real Opus, file 4 then file 1 into one object):
