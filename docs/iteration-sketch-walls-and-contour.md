@@ -178,3 +178,15 @@ copies, the system builds the room from the walk.
 
 Not done: a passport window/door has no size, so walls carry no openings; a room whose own chain is not
 printed comes back with sides 0 and a floor «розміри прочитано не всі». A designer's plan stays refused.
+
+## Step 6 — a second sketch goes after the first, not between (2026-12-01)
+
+Owner: «взяв ескіз 4 і добавив 4 приміщення, потім взяв ескіз 1 … я не отримав 8 приміщень … тихо
+перезатирає?». Reproduced end to end (local backend + PWA, real Opus, file 4 then file 1 into one object):
+nothing is overwritten — 8 rooms, 48,95 + 34,53 = 83,48 m². But every imported batch numbered its rooms
+from 0 and the list sorts by that number, so the second sketch came back INTERLEAVED (П1, К1, П2, К2 …),
+with the sketch's open bottom room at 0 m² — on a phone that reads as rooms replaced.
+- `createFromSketch` / `createImported` start the batch at the object's highest room order + 1
+  (`nextRoomOrder`); a manual room is unaffected. Rooms already interleaved stay as they are.
+- PWA: `ShapeDiagram` keyed contour vertex labels by name, and a contour's corners have none — every
+  label was `vundefined` (React duplicate-key warnings on each contour room). Keyed by index.

@@ -222,7 +222,7 @@ public class MeasurementService {
     public MeasurementsResponse createFromSketch(UUID objectId, UUID ownerId,
                                                  List<com.majstr.backend.dto.SketchCommitRequest.Room> rooms) {
         requireMeasurementsWritable(objectId, ownerId);
-        int roomOrder = 0;
+        int roomOrder = nextRoomOrder(objectId);
         for (var room : rooms) {
             MeasurementRoom saved = roomRepository.save(MeasurementRoom.builder()
                     .projectId(objectId)
@@ -253,7 +253,7 @@ public class MeasurementService {
     public MeasurementsResponse createImported(UUID objectId, UUID ownerId,
                                                List<com.majstr.backend.dto.ProjectImportCommitRequest.Room> rooms) {
         requireMeasurementsWritable(objectId, ownerId);
-        int roomOrder = 0;
+        int roomOrder = nextRoomOrder(objectId);
         for (var room : rooms) {
             MeasurementRoom saved = roomRepository.save(MeasurementRoom.builder()
                     .projectId(objectId)
@@ -275,6 +275,16 @@ public class MeasurementService {
             }
         }
         return buildTree(objectId);
+    }
+
+    /**
+     * Where a batch of imported rooms starts: after every room the object already has. Starting at 0
+     * interleaved a second sketch with the first (П1, К1, П2, К2 …) — on a phone that read as the
+     * second sketch overwriting the first (owner, 2026-12-01).
+     */
+    private int nextRoomOrder(UUID objectId) {
+        return roomRepository.findByProjectIdOrderBySortOrderAscCreatedAtAsc(objectId).stream()
+                .mapToInt(MeasurementRoom::getSortOrder).max().orElse(-1) + 1;
     }
 
     // ---- tree + totals --------------------------------------------------------

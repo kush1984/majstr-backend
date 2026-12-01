@@ -1389,6 +1389,16 @@ one-line summary — keep the item in the file as a record.
 - **Next:** offer it to 2–3 masters of the closed PRO group before building.
 
 
+### A designer's printed plan is still refused by «Розпізнати ескіз»
+- **Status:** OPEN
+- **Since:** 2026-12-01 (step 5 of iteration-sketch-walls-and-contour: a БТІ passport is now read)
+- **Context:** `sheetKind` PRINTED_PLAN (a дизайн-проєкт sheet, millimetre chains, many sheets) is named and
+  refused; the project-import conveyor it was meant for is switched off. A passport is read because each
+  room carries its own sizes and printed area, which the system checks the floor against.
+- **Notes / options:** read a designer's plan the same way — per room its two sizes + the underlined area,
+  held by `areaCheck` — once a master brings real sheets to test on. Also: rooms interleaved by two
+  imports before 2026-12-01 keep their order (drag to fix); no data migration planned.
+
 ### Estimate lines taken from measurements do not follow a later measurement change
 - **Status:** OPEN — to ask the masters at lesson 2 (2026-12-01), the question is in its scenario.
 - **Since:** 2026-11-30 (owner, preparing lesson 2: «чому ми отак зробили — виправили заміри — рядок

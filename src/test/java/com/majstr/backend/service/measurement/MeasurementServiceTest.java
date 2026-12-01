@@ -225,4 +225,30 @@ class MeasurementServiceTest {
                         new MeasurementItemRequest("Перегородка", MeasurementType.PARTITION, broken, 0))))))
                 .isInstanceOf(MeasurementException.class);
     }
+
+    @Test
+    void aSecondSketchGoesAfterTheRoomsAlreadyThere_notBetweenThem() throws Exception {
+        // Owner, 2026-12-01: a passport then a sketch came back П1, К1, П2, К2 … and read as the second
+        // sketch overwriting the first. A new batch starts after the highest order the object has.
+        givenUser(Plan.PRO);
+        MeasurementRoom first = room();
+        first.setSortOrder(3);
+        given(roomRepository.findByProjectIdOrderBySortOrderAscCreatedAtAsc(objectId)).willReturn(List.of(first));
+        given(roomRepository.save(any(MeasurementRoom.class))).willAnswer(inv -> {
+            MeasurementRoom r = inv.getArgument(0);
+            r.setId(UUID.randomUUID());
+            return r;
+        });
+        JsonNode floor = mapper.readTree(
+                "{\"unit\":\"M\",\"segments\":[{\"shape\":\"rect\",\"values\":{\"a\":4,\"b\":3}}],\"openings\":[]}");
+        var item = new MeasurementItemRequest("Підлога", MeasurementType.SURFACE, floor, 0);
+
+        service.createFromSketch(objectId, ownerId, List.of(
+                new com.majstr.backend.dto.SketchCommitRequest.Room("Кімната 1", List.of(item)),
+                new com.majstr.backend.dto.SketchCommitRequest.Room("Кімната 2", List.of(item))));
+
+        var saved = org.mockito.ArgumentCaptor.forClass(MeasurementRoom.class);
+        verify(roomRepository, org.mockito.Mockito.times(2)).save(saved.capture());
+        assertThat(saved.getAllValues()).extracting(MeasurementRoom::getSortOrder).containsExactly(4, 5);
+    }
 }
