@@ -1,4 +1,4 @@
-# The photos link — photos and receipts without the quote (2026-12-01)
+# The photos link — photos and receipts without the quote (2026-12-01, backend `c346839`, PWA `77d2606` 1.98.0)
 
 **A master's request** (chat with the owner): «А після кошторису????? Просто окремо фото … просто окремо
 ссылку на фото». Asked back «вам потрібно з клієнтом поділитись фотографіями об'єкту без кошторису чи будь
