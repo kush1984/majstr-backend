@@ -138,7 +138,7 @@ No read came back with an empty room (the owner's prod screenshot was not reprod
   «Периметр», partition or reveal stays in the unit the model guessed (as before this work).
 
 
-## Step 5 — a БТІ passport is read, not refused (2026-12-01, lesson 2 day)
+## Step 5 — a БТІ passport is read, not refused (2026-12-01, lesson 2 day) ✅ pushed (`cc3f126`, PWA `02a1035`)
 
 Owner: «не має бути мега складно отакі фото техпаспортів також розпізнавати … по максимуму робимо нашим
 кодом, щоб не було після двох прогонів кожен раз різний результат». Since `f62b67d` (2026-08) every
