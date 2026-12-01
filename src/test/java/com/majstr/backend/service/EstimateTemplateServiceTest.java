@@ -74,9 +74,16 @@ class EstimateTemplateServiceTest {
     @Mock UserTradeRepository userTradeRepository;
     @Mock UserRepository userRepository;
     @Mock CatalogFiling catalogFiling;
+    @Mock com.majstr.backend.service.catalog.CatalogRenames catalogRenames;
     @InjectMocks EstimateTemplateService service;
 
     private final UUID ownerId = UUID.randomUUID();
+
+    @org.junit.jupiter.api.BeforeEach
+    void noRenamesUnlessATestSaysSo() {
+        org.mockito.Mockito.lenient().when(catalogRenames.load())
+                .thenReturn(com.majstr.backend.service.catalog.CatalogRenames.Lookup.EMPTY);
+    }
 
     // ---- apply -------------------------------------------------------------
 
@@ -133,6 +140,44 @@ class EstimateTemplateServiceTest {
         assertThat(unmatched.getUnit()).isEqualTo(Unit.M2); // falls back to template unit
 
         verify(limitService).requireCanAddEstimate(ownerId, projectId);
+    }
+
+    @Test
+    void applyToProject_aBundleLineUnderARenamedWording_takesThePriceOfHisRenamedRow() {
+        // Owner, 2026-12-01: V160 renamed «Вирівнювання стін» in the library and in his catalog row, but a
+        // bundle he built still says «Вирівнювання стін» — the line came at 0 ₴ while the price hint (which
+        // follows the rename) showed ~170. Now the line follows the SAME recorded rename to his row.
+        UUID templateId = UUID.randomUUID();
+        UUID projectId = UUID.randomUUID();
+        UUID estimateId = UUID.randomUUID();
+        EstimateTemplate template = EstimateTemplate.builder().id(templateId).isDefault(true).build();
+        given(templateRepository.findById(templateId)).willReturn(Optional.of(template));
+        Project project = Project.builder().id(projectId).build();
+        given(projectService.loadOwned(projectId, ownerId)).willReturn(project);
+        CatalogItem renamedRow = CatalogItem.builder()
+                .name("Вирівнювання стін стартовою шпаклівкою по площині")
+                .type(ItemType.WORK).unit(Unit.M2).defaultPrice(new BigDecimal("180.00")).build();
+        given(catalogRepository.findByOwnerIdOrderByNameAsc(ownerId)).willReturn(List.of(renamedRow));
+        var lookup = org.mockito.Mockito.mock(com.majstr.backend.service.catalog.CatalogRenames.Lookup.class);
+        given(lookup.current(any(String.class), any(Unit.class))).willAnswer(inv ->
+                "Вирівнювання стін".equals(inv.getArgument(0))
+                        ? "вирівнювання стін стартовою шпаклівкою по площині" : inv.getArgument(0));
+        given(catalogRenames.load()).willReturn(lookup);
+        Estimate saved = Estimate.builder().id(estimateId).project(project).build();
+        given(estimateRepository.save(any())).willReturn(saved);
+        given(templateItemRepository.findByTemplateIdOrderBySortOrderAscIdAsc(templateId)).willReturn(List.of(
+                templateItem(template, "Вирівнювання стін", Unit.M2, 0),
+                templateItem(template, "Затирка швів проста", Unit.M2, 1))); // never renamed, not his
+        given(estimateService.get(estimateId, ownerId)).willReturn(stubResponse(estimateId, projectId));
+
+        service.applyToProject(projectId, templateId, new EstimateCreateRequest(null, null, "Кухня"), ownerId);
+
+        ArgumentCaptor<List<EstimateItem>> captor = ArgumentCaptor.forClass(List.class);
+        verify(estimateItemRepository).saveAll(captor.capture());
+        EstimateItem line = captor.getValue().get(0);
+        assertThat(line.getName()).isEqualTo("Вирівнювання стін"); // his bundle's wording stays
+        assertThat(line.getUnitPrice()).isEqualByComparingTo("180.00");
+        assertThat(captor.getValue().get(1).getUnitPrice()).isEqualByComparingTo("0"); // a real miss stays 0
     }
 
     /**

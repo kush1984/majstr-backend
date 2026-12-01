@@ -24,6 +24,7 @@ import com.majstr.backend.exception.DefaultTemplateTradeLockedException;
 import com.majstr.backend.exception.ResourceNotFoundException;
 import com.majstr.backend.feature.LimitService;
 import com.majstr.backend.repository.CatalogItemRepository;
+import com.majstr.backend.service.catalog.CatalogRenames;
 import com.majstr.backend.repository.EstimateItemRepository;
 import com.majstr.backend.repository.EstimateRepository;
 import com.majstr.backend.repository.EstimateTemplateItemRepository;
@@ -78,6 +79,7 @@ public class EstimateTemplateService {
     private final UserTradeRepository userTradeRepository;
     private final UserRepository userRepository;
     private final CatalogFiling catalogFiling;
+    private final CatalogRenames catalogRenames;
 
     /**
      * The trade a bundle is being applied «from» — what decides where its lines are filed.
@@ -491,6 +493,7 @@ public class EstimateTemplateService {
 
         Set<String> seen = new HashSet<>();
         List<EstimateItem> toSave = new ArrayList<>();
+        CatalogRenames.Lookup renames = null; // read on the first name his catalog lacks
         // The folder index of each bundle's own trade, read once per trade however many bundles
         // share it — for a line the master holds no row of under that trade (CatalogFiling).
         Map<Trade, Map<String, String>> foldersByTrade = new HashMap<>();
@@ -508,8 +511,20 @@ public class EstimateTemplateService {
                     continue; // already contributed by an earlier template
                 }
                 // The bundle's own trade's row prices the line: each trade keeps its own price.
-                CatalogItem match = CatalogFiling.rowFor(
-                        catalog.getOrDefault(NameKeys.of(ti.getName()), List.of()), workingIn, profile);
+                List<CatalogItem> rows = catalog.getOrDefault(NameKeys.of(ti.getName()), List.of());
+                if (rows.isEmpty()) {
+                    // A trade review renamed the library wording (V160: «Вирівнювання стін» → «… стартовою
+                    // шпаклівкою по площині») and his catalog row with it, but a bundle HE built keeps the
+                    // old name — so the line arrived at 0 ₴ while the price hint, which follows the
+                    // rename, showed a figure (owner, 2026-12-01). Follow the same recorded rename to
+                    // HIS row; the line keeps the name his bundle gives it.
+                    if (renames == null) renames = catalogRenames.load();
+                    String now = renames.current(ti.getName(), ti.getUnit());
+                    if (!NameKeys.of(now).equals(NameKeys.of(ti.getName()))) {
+                        rows = catalog.getOrDefault(NameKeys.of(now), List.of());
+                    }
+                }
+                CatalogItem match = CatalogFiling.rowFor(rows, workingIn, profile);
                 Unit unit = match != null ? match.getUnit() : ti.getUnit();
                 BigDecimal catalogPrice = match != null ? match.getDefaultPrice() : BigDecimal.ZERO;
                 // Where the line belongs: his own row of the BUNDLE's trade, else that trade's
