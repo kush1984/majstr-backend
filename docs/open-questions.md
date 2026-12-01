@@ -915,6 +915,20 @@ one-line summary — keep the item in the file as a record.
 
 ## Business logic
 
+### Photos link — what it does not do yet
+- **Status:** OPEN
+- **Since:** 2026-12-01 (V231, iteration-photos-link)
+- **Context:** the photos link shows what is marked «Показати клієнту» — project photos, «Чеки» photos and
+  «Чеки обʼєкта». Kept to the one switch on purpose (no second selection to keep in step).
+- **Notes / options:** (1) an act's own receipts appear only through their copy in «Фото → Чеки» (made when
+  the master ticks «зберегти також у Фото»); the act's portal shows them anyway. (2) No «клієнт відкрив»
+  signal and no DRAFT→SENT effect — the link changes no status. (3) Order is newest first; no manual
+  order, no per-link selection (one link per object shows the same set). (4) The portal still shows only
+  project photos, not «Чеки обʼєкта» — `project_receipt.visibility` is read by the photos link alone.
+  (5) The estimate's share sheet still offers only «Копіювати» on a desktop; the photos sheet has
+  Telegram · Viber · WhatsApp buttons — the owner may want the same there.
+  Revisit any of these only on a master's ask.
+
 ### Voice notes in the Telegram bot (server speech-to-text)
 - **Status:** RESOLVED — shipped 2026-11-16 (V213, backend `cb54357`): PRO + a 10-note FREE trial, OpenAI
   `gpt-4o-mini-transcribe`, audio never kept. Still the owner's: a valid `OPENAI_API_KEY` on Railway and the

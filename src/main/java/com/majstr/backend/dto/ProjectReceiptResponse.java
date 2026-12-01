@@ -1,5 +1,6 @@
 package com.majstr.backend.dto;
 
+import com.majstr.backend.entity.PhotoVisibility;
 import com.majstr.backend.entity.ProjectReceipt;
 
 import java.math.BigDecimal;
@@ -42,7 +43,9 @@ public record ProjectReceiptResponse(
          *  договором», and showing it in both places would bill the client twice on screen. */
         UUID billedOnActId,
         String billedOnActNumber,
-        int sortOrder
+        int sortOrder,
+        /** SHARED = the object's photos link shows this paper to the client (V231). */
+        PhotoVisibility visibility
 ) {
     /** No twin known and not billed on any act — what a freshly created receipt always is. */
     public static ProjectReceiptResponse from(ProjectReceipt r) {
@@ -59,6 +62,6 @@ public record ProjectReceiptResponse(
                 // `billedOnActId` + `billedOnActNumber` say «врахований в акті № N» instead, which
                 // is what the twin WAS warning about.
                 r.getBilledOnActId() != null ? null : duplicateOf,
-                r.getBilledOnActId(), billedOnActNumber, r.getSortOrder());
+                r.getBilledOnActId(), billedOnActNumber, r.getSortOrder(), r.getVisibility());
     }
 }

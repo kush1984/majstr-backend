@@ -12,7 +12,9 @@ package com.majstr.backend.entity;
  * exactly ONE work-completion act (Акт виконаних робіт) for the client to SIGN — deliberately NOT
  * folded into ECONOMY, which is read-only by design (it must never let the client sign): mixing the
  * two would revert to the old "one link, two intents" model. An ACT link carries its own
- * {@code work_act_id} (one link = one act), unlike the set-based PORTAL/ECONOMY links.</p>
+ * {@code work_act_id} (one link = one act), unlike the set-based PORTAL/ECONOMY links. {@link #PHOTOS}
+ * (V231) opens the object's photos and receipts the master marked «Показати клієнту» and nothing else —
+ * a master asked to send photos without the quote they would otherwise travel with.</p>
  *
  * <p>Which means every lookup by token has to check this. Resolving a MESSAGE token as a portal would
  * show money to somebody who was only ever meant to type into a box; resolving an ECONOMY token with
@@ -24,5 +26,6 @@ public enum ShareLinkKind {
     PORTAL,
     MESSAGE,
     ECONOMY,
-    ACT
+    ACT,
+    PHOTOS
 }

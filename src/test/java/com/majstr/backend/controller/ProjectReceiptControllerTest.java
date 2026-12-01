@@ -4,6 +4,7 @@ import com.majstr.backend.dto.ProjectReceiptRequest;
 import com.majstr.backend.dto.ProjectReceiptResponse;
 import com.majstr.backend.dto.ProjectReceiptsResponse;
 import com.majstr.backend.dto.ReceiptRecognizeResponse;
+import com.majstr.backend.entity.PhotoVisibility;
 import com.majstr.backend.entity.Role;
 import com.majstr.backend.exception.GlobalExceptionHandler;
 import com.majstr.backend.exception.ProjectReceiptBilledException;
@@ -96,7 +97,7 @@ class ProjectReceiptControllerTest {
     void list_carriesBothTotalsAndTheUnpricedCount() throws Exception {
         given(receiptService.list(projectId, userId)).willReturn(new ProjectReceiptsResponse(
                 List.of(new ProjectReceiptResponse(receiptId, "Епіцентр", new BigDecimal("483.50"),
-                        LocalDate.of(2026, 9, 8), true, true, false, null, null, null, 0)),
+                        LocalDate.of(2026, 9, 8), true, true, false, null, null, null, 0, PhotoVisibility.PRIVATE)),
                 new BigDecimal("483.50"), BigDecimal.ZERO, 0));
 
         mockMvc.perform(get("/api/projects/{id}/receipts", projectId))
@@ -113,7 +114,7 @@ class ProjectReceiptControllerTest {
         UUID entityId = UUID.randomUUID();
         given(receiptService.add(eq(projectId), eq(userId), eq(entityId), any(), isNull(), isNull(), isNull()))
                 .willReturn(new ProjectReceiptResponse(entityId, "Чек №1", BigDecimal.ZERO, null,
-                        true, true, false, null, null, null, 0));
+                        true, true, false, null, null, null, 0, PhotoVisibility.PRIVATE));
 
         mockMvc.perform(multipart("/api/projects/{id}/receipts", projectId)
                         .file(new MockMultipartFile("file", "r.jpg", "image/jpeg", new byte[]{1, 2, 3, 4}))
@@ -138,7 +139,7 @@ class ProjectReceiptControllerTest {
     void update_flipsTheReceiptToTheMastersOwnCost() throws Exception {
         given(receiptService.update(eq(projectId), eq(receiptId), eq(userId), any()))
                 .willReturn(new ProjectReceiptResponse(receiptId, "Епіцентр", new BigDecimal("483.50"),
-                        LocalDate.of(2026, 9, 8), true, false, true, null, null, null, 0));
+                        LocalDate.of(2026, 9, 8), true, false, true, null, null, null, 0, PhotoVisibility.PRIVATE));
 
         mockMvc.perform(patch("/api/projects/{id}/receipts/{receiptId}", projectId, receiptId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -147,6 +148,19 @@ class ProjectReceiptControllerTest {
                                 false, null, null))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.reimbursable").value(false));
+    }
+
+    @Test
+    void setVisibility_putsThePaperOnThePhotosLink() throws Exception {
+        given(receiptService.setVisibility(projectId, receiptId, userId, PhotoVisibility.SHARED))
+                .willReturn(new ProjectReceiptResponse(receiptId, "Епіцентр", new BigDecimal("483.50"),
+                        null, true, true, false, null, null, null, 0, PhotoVisibility.SHARED));
+
+        mockMvc.perform(patch("/api/projects/{id}/receipts/{receiptId}/visibility", projectId, receiptId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"visibility\":\"SHARED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.visibility").value("SHARED"));
     }
 
     /**

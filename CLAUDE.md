@@ -13,7 +13,7 @@ title — read the twin before changing what a bullet guards); per-area narrativ
 - **Stack pinned:** Spring Boot 4 / Java 21 / PostgreSQL 17 + Flyway / Jackson 3 (`tools.jackson.*`). Don't bump without reason.
 - **Secrets from env only** (`JWT_SECRET` has no default). **English only** in code, comments, SQL, docs.
 - **Layering** `controller → service → repository`; controllers return DTOs; `passwordHash` never leaves.
-- **Schema = Flyway only** (`ddl-auto: validate`). New `V<N>__…sql`, **latest is V230** (V183, V185 skipped);
+- **Schema = Flyway only** (`ddl-auto: validate`). New `V<N>__…sql`, **latest is V231** (V183, V185 skipped);
   never edit an applied migration; a self-check `RAISE EXCEPTION`s only about its own work, else `WARNING`.
 - **Tests + green `./gradlew build` before any push** (Claude runs it; Docker must be up). Controller tests =
   Mockito standalone; DB/filters = `…IntegrationTest` on Testcontainers.
@@ -106,7 +106,7 @@ One line per invariant; the reasoning is in the twin in docs/architecture-index-
 - **`sheetKind`** — `HAND_DRAWN` / `PASSPORT` (read, 2026-12-01) / `PRINTED_PLAN` (named, not read); **default leans PRINTED_PLAN** (incl. a missing field); passport rules need ≥2 evidence signals; a passport floor is held to its printed area (3 %, a balcony never matches).
 - **Duplicate with markup, and «Твоя націнка» (crew-margin)** — `source_unit_price` per LINE; `CrewMarginCalculator` recalculates detached copies; crew prices never reach the client (`PublicEstimateIsolationTest`); a line added to the copy is all the master's margin (2026-11-23); mirrored with `crewMargin.ts`.
 - **Consolidation freezes «%» lines, and V92 makes that honest** — `copyForConsolidation` freezes the amount; `base_origin_label` is a snapshot.
-- **Consolidated / receipt import / object photos** — `consolidate` (new DRAFT); `RECEIPT_IMPORT` adds to an open estimate, no catalog upsert; photos stream only via authenticated owner/portal-token endpoints, never `/api/files/**`; a shared photo linked to an estimate shows to the client UNDER that estimate only (`receiptPhotos`), «Фото об'єкта» is unlinked photos only, a deleted estimate's receipt nowhere (2026-11-26).
+- **Consolidated / receipt import / object photos** — `consolidate` (new DRAFT); `RECEIPT_IMPORT` adds to an open estimate, no catalog upsert; photos stream only via authenticated owner/portal-token endpoints, never `/api/files/**`; a shared photo linked to an estimate shows to the client UNDER that estimate only (`receiptPhotos`), «Фото об'єкта» is unlinked photos only, a deleted estimate's receipt nowhere (2026-11-26). **The photos link (V231, `ShareLinkKind.PHOTOS`, `?f=`)** shows only what is marked «Показати клієнту» — photos, «Чеки» photos and «Чеки обʼєкта» (`project_receipt.visibility`, default PRIVATE) — never an estimate, price or sum.
 - **Photo folders (V111)** — «Чеки»/«Інше» are virtual; other names persist; a non-empty folder can't be deleted; `folder` param has three states. New nullable backend fields are `?:` in `api/types.ts`.
 - **Object-level payments (`payment_receipt` V100)** — money belongs to the project; the payment plan is gone (`project_payment` read-only); `addReceipt` is the one door; mutations behind `Feature.OBJECT_ECONOMY`.
 - **Economy gate is field-level, not endpoint-level** — `ObjectEconomyResponse.internals` is null for FREE (soft check); other PRO gates hard-403.

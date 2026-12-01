@@ -1,6 +1,7 @@
 package com.majstr.backend.controller;
 
 import com.majstr.backend.dto.FiscalQrRequest;
+import com.majstr.backend.dto.PhotoVisibilityRequest;
 import com.majstr.backend.dto.ProjectReceiptRequest;
 import com.majstr.backend.dto.ProjectReceiptResponse;
 import com.majstr.backend.dto.ProjectReceiptsResponse;
@@ -131,6 +132,15 @@ public class ProjectReceiptController {
                                          @Valid @RequestBody ProjectReceiptRequest req,
                                          @AuthenticationPrincipal UserPrincipal principal) {
         return receiptService.update(id, receiptId, principal.id(), req);
+    }
+
+    @Operation(summary = "Show / hide a receipt's photo on the object's photos link (touches no money)")
+    @PatchMapping("/{receiptId}/visibility")
+    public ProjectReceiptResponse setVisibility(@PathVariable UUID id,
+                                                @PathVariable UUID receiptId,
+                                                @Valid @RequestBody PhotoVisibilityRequest req,
+                                                @AuthenticationPrincipal UserPrincipal principal) {
+        return receiptService.setVisibility(id, receiptId, principal.id(), req.visibility());
     }
 
     @Operation(summary = "Delete a receipt (and the expense it posted, if any)")

@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class NetworkFailureMessageTest {
 
     @ParameterizedTest
-    @ValueSource(strings = {"portal", "message"})
+    @ValueSource(strings = {"portal", "message", "photos"})
     void checkYourInternetIsSaidOnlyWhenTheBrowserIsOffline(String page) throws IOException {
         String text = Files.readString(Path.of("src/main/resources/static", page, "index.html"),
                 StandardCharsets.UTF_8);

@@ -8,6 +8,7 @@ import com.majstr.backend.dto.ReceiptRecognizeResponse;
 import com.majstr.backend.entity.ExpenseCategory;
 import com.majstr.backend.entity.ExpenseSource;
 import com.majstr.backend.entity.ObjectExpense;
+import com.majstr.backend.entity.PhotoVisibility;
 import com.majstr.backend.entity.ProjectReceipt;
 import com.majstr.backend.exception.AiExtractionException;
 import com.majstr.backend.exception.ProjectReceiptBilledException;
@@ -203,6 +204,22 @@ public class ProjectReceiptService {
     }
 
     /**
+     * Show / hide one paper on the object's photos link (V231) — the same switch a project photo has.
+     * Touches no money: a receipt the client may look at is still exactly the receivable it was.
+     * Open on a view-only object too, like every other sharing step.
+     */
+    @Transactional
+    public ProjectReceiptResponse setVisibility(UUID projectId, UUID receiptId, UUID ownerId,
+                                                PhotoVisibility visibility) {
+        projectService.loadOwned(projectId, ownerId);
+        ProjectReceipt receipt = load(projectId, receiptId);
+        receipt.setVisibility(visibility);
+        ReceiptIdentityIndex.Twins twins = identityIndex.forProject(receipt.getProjectId(), List.of(receipt));
+        return ProjectReceiptResponse.from(receipt, twins.forObject(receipt),
+                twins.actNumber(receipt.getBilledOnActId()));
+    }
+
+    /**
      * Remove a receipt — unless an act has already billed it (review B-32b): that delete would take
      * the object's own cost record with it while the client's signature still counts the money.
      */
@@ -261,6 +278,26 @@ public class ProjectReceiptService {
         ProjectReceipt receipt = load(projectId, receiptId);
         if (receipt.getStorageKey() == null) {
             throw new ResourceNotFoundException("Receipt has no photo");
+        }
+        return ProjectPhotoService.open(storage, receipt.getStorageKey(), "Receipt file not found");
+    }
+
+    /** The papers the master marked for the client, newest first — only those with a photo to show. */
+    @Transactional(readOnly = true)
+    public List<ProjectReceipt> sharedReceipts(UUID projectId) {
+        return receiptRepository.findByProjectIdNewestFirst(projectId).stream()
+                .filter(r -> r.getVisibility() == PhotoVisibility.SHARED && r.getStorageKey() != null)
+                .toList();
+    }
+
+    /**
+     * A receipt photo for the photos link. The caller has already resolved the token to this object;
+     * here only a SHARED paper of that object is served — private, foreign or photo-less is a 404.
+     */
+    public ProjectPhotoService.PhotoFile readSharedFile(UUID projectId, UUID receiptId) throws IOException {
+        ProjectReceipt receipt = load(projectId, receiptId);
+        if (receipt.getVisibility() != PhotoVisibility.SHARED || receipt.getStorageKey() == null) {
+            throw new ResourceNotFoundException("Receipt not found: " + receiptId);
         }
         return ProjectPhotoService.open(storage, receipt.getStorageKey(), "Receipt file not found");
     }

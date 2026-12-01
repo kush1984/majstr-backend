@@ -2,6 +2,8 @@ package com.majstr.backend.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
@@ -107,6 +109,12 @@ public class ProjectReceipt {
      */
     @Column(name = "billed_on_act_id")
     private UUID billedOnActId;
+
+    /** Whether the photos link shows this paper to the client (V231) — PRIVATE until the master says. */
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "visibility", nullable = false, length = 20)
+    private PhotoVisibility visibility = PhotoVisibility.PRIVATE;
 
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;

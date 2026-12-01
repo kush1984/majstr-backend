@@ -46,7 +46,7 @@ class PortalTouchTargetsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"portal", "message", "admin"})
+    @ValueSource(strings = {"portal", "message", "photos", "admin"})
     void everyClientPageOptsControlsOutOfTheDoubleTapWait(String name) throws IOException {
         assertThat(page(name))
                 .as("touch-action on the controls of the %s page", name)
@@ -54,7 +54,7 @@ class PortalTouchTargetsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"portal", "message", "admin"})
+    @ValueSource(strings = {"portal", "message", "photos", "admin"})
     void everyClientPageStopsAPressFromSelectingTextInsteadOfClicking(String name) throws IOException {
         assertThat(page(name))
                 .as("user-select:none on the controls of the %s page — without it a slow press on a"
@@ -63,7 +63,7 @@ class PortalTouchTargetsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"portal", "message", "admin"})
+    @ValueSource(strings = {"portal", "message", "photos", "admin"})
     void everyClientPageLetsAFieldOptBackIn(String name) throws IOException {
         // `user-select` INHERITS, so the block above reaches every <input> a <label> wraps — and on
         // iOS Safari an inherited `none` fights the caret: the field focuses, the keyboard opens,

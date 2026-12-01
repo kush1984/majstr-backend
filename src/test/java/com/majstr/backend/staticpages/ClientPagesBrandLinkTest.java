@@ -19,7 +19,7 @@ class ClientPagesBrandLinkTest {
     private static final Path STATIC = Path.of("src/main/resources/static");
 
     @ParameterizedTest
-    @ValueSource(strings = {"portal", "message"})
+    @ValueSource(strings = {"portal", "message", "photos"})
     void clientPageLinksToMajstrTaggedWithItsOwnSource(String name) throws IOException {
         String page = Files.readString(STATIC.resolve(name).resolve("index.html"), StandardCharsets.UTF_8)
                 .replaceAll("(?s)<!--.*?-->", " ");

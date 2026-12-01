@@ -49,6 +49,8 @@ public class SecurityConfig {
             // The message form. A separate page from the portal on purpose: it carries no prices, so a
             // master can send it to a supplier without handing over the client's quote.
             "/message/**",
+            // The photos page (V231): the shared photos and receipts, no prices — same reasoning.
+            "/photos/**",
             "/robots.txt",
             // Browsers auto-probe /favicon.ico on every page. Without an explicit
             // permit it falls to anyRequest().authenticated() and Security answers

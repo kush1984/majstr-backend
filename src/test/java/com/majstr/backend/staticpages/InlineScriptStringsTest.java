@@ -32,7 +32,7 @@ class InlineScriptStringsTest {
     private static final String BEFORE_REGEX = "(,=:[!&|?{};+-*%<>~^";
 
     @ParameterizedTest
-    @ValueSource(strings = {"admin/index.html", "portal/index.html", "message/index.html"})
+    @ValueSource(strings = {"admin/index.html", "portal/index.html", "message/index.html", "photos/index.html"})
     void noQuotedStringRunsPastTheEndOfALine(String page) throws IOException {
         String html = Files.readString(Path.of("src/main/resources/static", page), StandardCharsets.UTF_8);
         List<String> broken = new ArrayList<>();

@@ -486,6 +486,8 @@ class IdorMatrixIntegrationTest extends IntegrationTestBase {
         c.add(post("/api/projects/{projectId}/portal/economy/send-email", a.project));
         c.add(get("/api/projects/{projectId}/message-link", a.project));
         c.add(del("/api/projects/{projectId}/message-link", a.project));
+        c.add(get("/api/projects/{projectId}/photos-link", a.project));
+        c.add(del("/api/projects/{projectId}/photos-link", a.project));
 
         // --- the inbox, under BOTH of its paths (the /questions alias is live) ---
         for (String base : INBOX_BASES) {
@@ -505,6 +507,8 @@ class IdorMatrixIntegrationTest extends IntegrationTestBase {
         c.add(json("PATCH", "/api/projects/{id}/receipts/{receiptId}",
                 B_PROJECT_RECEIPT, a.project, a.projectReceipt));
         c.add(del("/api/projects/{id}/receipts/{receiptId}", a.project, a.projectReceipt));
+        c.add(json("PATCH", "/api/projects/{id}/receipts/{receiptId}/visibility",
+                B_PHOTO_VISIBILITY, a.project, a.projectReceipt));
         c.add(get("/api/projects/{id}/receipts/{receiptId}/file", a.project, a.projectReceipt));
 
         // --- the shopping list --------------------------------------------------
@@ -632,6 +636,8 @@ class IdorMatrixIntegrationTest extends IntegrationTestBase {
         c.add(json("PATCH", "/api/projects/{id}/receipts/{receiptId}",
                 B_PROJECT_RECEIPT, b.project, a.projectReceipt));
         c.add(del("/api/projects/{id}/receipts/{receiptId}", b.project, a.projectReceipt));
+        c.add(json("PATCH", "/api/projects/{id}/receipts/{receiptId}/visibility",
+                B_PHOTO_VISIBILITY, b.project, a.projectReceipt));
         c.add(get("/api/projects/{id}/receipts/{receiptId}/file", b.project, a.projectReceipt));
         c.add(json("PATCH", "/api/projects/{id}/shopping-list/items/{itemId}",
                 B_SHOPPING_ITEM_UPDATE, b.project, a.shoppingItem));
