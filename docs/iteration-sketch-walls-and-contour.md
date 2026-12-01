@@ -137,3 +137,44 @@ No read came back with an empty room (the owner's prod screenshot was not reprod
 - Known, not changed: switching the sheet's unit dial in the review rescales surfaces only — a
   «Периметр», partition or reveal stays in the unit the model guessed (as before this work).
 
+
+## Step 5 — a БТІ passport is read, not refused (2026-12-01, lesson 2 day)
+
+Owner: «не має бути мега складно отакі фото техпаспортів також розпізнавати … по максимуму робимо нашим
+кодом, щоб не було після двох прогонів кожен раз різний результат». Since `f62b67d` (2026-08) every
+printed sheet was named `PRINTED_PLAN` and refused, because the passport read then lost its printed areas
+(rooms built as rect of two chains, 8 % / 16 % off on prod with nothing on screen to say so) and the
+import conveyor it was handed to is switched off. Steps 2-4 gave this path what it lacked: the model only
+copies, the system builds the room from the walk.
+
+- **`sheetKind` has three values** — `HAND_DRAWN`, `PASSPORT` (read here), `PRINTED_PLAN` (a designer's
+  millimetre plan: still named, not read). Anything else still leans `PRINTED_PLAN`.
+- **The model copies, per room:** `number` («7», «1а», «III»), `name` only where a sheet spells the purpose
+  (the ЕКСПЛІКАЦІЯ, matched to the plan BY NUMBER), the outline walk (usually two printed sizes → a
+  rectangle R a, D b, L a, U b), the height printed in that room, and `printedArea` (the fraction or the
+  explication's column 6). Openings on a passport have no sizes → none. The old «Стеля/Підлога rect, Стіни
+  perimeter × height» passport instruction is gone (it contradicted the walk).
+- **The system decides, the same way every read:** unit forced to metres (п.60, never the model's guess);
+  «H=2850» read as millimetres (> 10 ⇒ mm, `passportHeight`); the room named «N Назва» / «Приміщення N»
+  (`roomName`); rooms sorted by number (`numberKey`: 1, 1а, 2, 10, then Roman shared premises) — Opus
+  listed them 1, 3, 2, 4 on one read; walls, perimeter and floor shape as for кроки.
+- **The floor is held to the printed area** (`areaCheck`): within 3 % (at least 0,1 m²) → note «збігається
+  з техпаспортом (14,8 м²)»; outside → floor + ceiling + room `low`, note «за розмірами X м², у
+  техпаспорті Y м² — кімната не прямокутна або цифру прочитано не так». This is the August failure made
+  visible instead of silent. A balcony / loggia / terrace / veranda never matches — its area is printed
+  reduced by a coefficient (п.73) — and always asks for a tape. Applies to any sheet that writes an area.
+- **A failed passport read is read again**, like a sketch (`needsSecondRead` skips only `PRINTED_PLAN`).
+- **PWA:** `sheetKind` union gains `PASSPORT` (an older PWA already reviews anything but `PRINTED_PLAN`, so
+  the backend can ship alone); `sketch.printedPlanOnly` now names a designer's plan and says passports are read.
+
+**Measured** (Opus 5.5, through the real service, lesson files):
+
+| Sheets | Result |
+|---|---|
+| 4 plan, ×3 | identical: 14,83 / 13,28 / 11,26 / 9,58 m² — all «збігається»; walls of 1 and 4 at H 2,57 / 2,50, of 2 and 3 waiting for a height; order 1,3,2,4 once → now sorted |
+| 4 + 4а explication | «1 Тамбур», «2 Коридор», «3 Кімната», «4 Кухня», same figures; the model also flagged the sample's own error (col. 8 of room 2 = 2,4 against 13,3; «Всього 38,1» ≠ 49,0) |
+| 3 printed scheme | still `PRINTED_PLAN`, refused |
+| 1 hand sketch | unchanged: 14,47 / 13,76 / 6,30, bottom room open (the sheet's own sides) |
+
+Not done: a passport window/door has no size, so walls carry no openings; a room whose own chain is not
+printed comes back with sides 0 and a floor «розміри прочитано не всі». A designer's plan stays refused.

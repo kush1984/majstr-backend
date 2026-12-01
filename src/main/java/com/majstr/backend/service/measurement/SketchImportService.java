@@ -28,10 +28,13 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Recognise a hand-drawn room sketch photo into a DRAFT set of measurement rooms/elements
@@ -136,8 +139,8 @@ public class SketchImportService {
      * sketch, both models), so a second read only doubles the wait; the master sees the gap and fixes it.
      */
     static boolean needsSecondRead(SketchParseResponse r) {
-        if (!"HAND_DRAWN".equals(r.sheetKind())) {
-            return false; // a printed plan is named and handed over, not read
+        if (PRINTED_PLAN.equals(r.sheetKind())) {
+            return false; // a designer's plan is named and handed over, not read
         }
         return r.rooms().isEmpty() || r.rooms().stream().anyMatch(room -> room.items().isEmpty());
     }
@@ -182,23 +185,34 @@ public class SketchImportService {
             throw new AiExtractionException("error.ai.unavailable", e);
         }
 
-        String unitGuess = normUnit(str(root.get("unitGuess")));
+        String kind = sheetKind(root.get("sheetKind"));
+        boolean passport = PASSPORT.equals(kind);
+        // A passport is in metres by law (Постанова 488, п.60) — not left to the model's guess.
+        String unitGuess = passport ? "M" : normUnit(str(root.get("unitGuess")));
         double factor = factor(unitGuess);
+
+        List<Object> rawRooms = new ArrayList<>(asList(root.get("rooms")));
+        if (passport) {
+            // The model lists a passport's rooms in whatever order it read them (1, 3, 2, 4 on one
+            // run, 1, 2, 3, 4 on the next); the review follows the passport's own numbers.
+            rawRooms.sort(Comparator.comparing(ro -> numberKey(ro instanceof Map<?, ?> m ? str(m.get("number")) : null)));
+        }
 
         List<SketchParseResponse.Room> rooms = new ArrayList<>();
         int roomNo = 0;
-        for (Object ro : asList(root.get("rooms"))) {
+        for (Object ro : rawRooms) {
             if (!(ro instanceof Map<?, ?> rm)) continue;
             roomNo++;
-            String roomName = str(rm.get("name"));
-            if (roomName == null) roomName = "Кімната " + roomNo;
+            String roomName = roomName(str(rm.get("name")), str(rm.get("number")), roomNo);
+            String roomConfidence = conf(rm.get("confidence"));
+            Double printedArea = dbl(rm.get("printedArea"));
 
             List<SketchParseResponse.Item> items = new ArrayList<>();
             List<Object> outline = asList(rm.get("outline"));
             boolean built = !outline.isEmpty();
             if (built) {
                 List<Map<String, Object>> sides = sidesOf(outline);
-                String confidence = conf(rm.get("confidence"));
+                String confidence = roomConfidence;
                 String note = str(rm.get("note"));
                 List<Integer> derived = closeTheWalk(sides);
                 if (!derived.isEmpty()) {
@@ -209,7 +223,8 @@ public class SketchImportService {
                             + " пораховано із замикання контуру — звірте з аркушем";
                     note = note == null || note.isBlank() ? said : note + "; " + said;
                 }
-                for (Map<String, Object> im : roomFromOutline(sides, rm.get("height"), confidence, note)) {
+                Object height = passport ? passportHeight(rm.get("height")) : rm.get("height");
+                for (Map<String, Object> im : roomFromOutline(sides, height, confidence, note)) {
                     SketchParseResponse.Item item = mapItem(im, unitGuess, factor);
                     if (item != null) items.add(item);
                 }
@@ -228,7 +243,12 @@ public class SketchImportService {
                 log.warn("Sketch: room {} came back empty — model answer: {}", roomNo,
                         json.length() > 4000 ? json.substring(0, 4000) + "…" : json);
             }
-            rooms.add(new SketchParseResponse.Room(roomName, conf(rm.get("confidence")), items));
+            if (printedArea != null && printedArea > 0) {
+                AreaCheck check = areaCheck(floorArea(items), printedArea, roomName);
+                items = withAreaCheck(items, check);
+                if (!check.matches()) roomConfidence = "low";
+            }
+            rooms.add(new SketchParseResponse.Room(roomName, roomConfidence, items));
         }
 
         List<String> warnings = new ArrayList<>();
@@ -236,12 +256,111 @@ public class SketchImportService {
             String s = str(w);
             if (s != null) warnings.add(s);
         }
-        // Anything but a clear HAND_DRAWN goes to the import conveyor. Defaulting the other way
-        // would mean a model that forgot the field silently gets the кроки treatment, which is the
-        // failure this field exists to stop.
-        String kind = "HAND_DRAWN".equalsIgnoreCase(String.valueOf(str(root.get("sheetKind"))))
-                ? "HAND_DRAWN" : "PRINTED_PLAN";
         return new SketchParseResponse(kind, rooms, unitGuess, warnings);
+    }
+
+    static final String HAND_DRAWN = "HAND_DRAWN";
+    static final String PASSPORT = "PASSPORT";
+    static final String PRINTED_PLAN = "PRINTED_PLAN";
+
+    /**
+     * Anything but a clear HAND_DRAWN or PASSPORT is a designer's plan, named and not read.
+     * Defaulting the other way would mean a model that forgot the field silently gets the кроки
+     * treatment, which is the failure this field exists to stop.
+     */
+    static String sheetKind(Object raw) {
+        String s = String.valueOf(str(raw)).toUpperCase(Locale.ROOT);
+        return HAND_DRAWN.equals(s) || PASSPORT.equals(s) ? s : PRINTED_PLAN;
+    }
+
+    /**
+     * Named by the system, the same way every read: «1 Тамбур» where the sheet gives both a number
+     * and a purpose (the master finds the room on the passport by its number), «Приміщення 1» where
+     * only the number is printed.
+     */
+    static String roomName(String name, String number, int roomNo) {
+        if (name == null) return number != null ? "Приміщення " + number : "Кімната " + roomNo;
+        if (number == null || name.startsWith(number + " ")) return name;
+        return number + " " + name;
+    }
+
+    /**
+     * A passport room number as a sort key: «2» before «10», «1а» right after «1», Roman-numbered
+     * shared premises («III») and unnumbered rooms after every numbered one.
+     */
+    static String numberKey(String number) {
+        if (number == null) return "~";
+        Matcher m = Pattern.compile("^(\\d+)(.*)$").matcher(number.trim());
+        return m.matches() ? String.format(Locale.ROOT, "%06d%s", Long.parseLong(m.group(1)), m.group(2)) : "}" + number;
+    }
+
+    /**
+     * A passport height in metres: «H=2850» is the same field written in millimetres by some
+     * offices — no room is ten metres high, so a figure over 10 is millimetres.
+     */
+    static Object passportHeight(Object raw) {
+        Double h = dbl(raw);
+        if (h == null) return raw;
+        return h > 10 ? Math.round(h) / 1000.0 : h;
+    }
+
+    /**
+     * How far the floor built from the sides may drift from the printed area and still be the same
+     * room: the area is printed to one decimal (±0,05) and each side to two, so 3 % (and at least
+     * 0,1 m²) covers rounding; a room that is not the rectangle its two sizes suggest misses by more.
+     */
+    static final double AREA_TOLERANCE = 0.03;
+
+    record AreaCheck(boolean matches, String note) {}
+
+    private static final Pattern REDUCED_AREA =
+            Pattern.compile("балкон|лоджі|терас|веранд", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    /**
+     * The floor built from the sides against the area printed on the sheet — the check the model's
+     * reading is held to (2026-08: a passport read as rectangles was off by 8 % and 16 % with nothing
+     * on screen to say so). A balcony's printed area is already reduced by a coefficient (п.73), so it
+     * never matches and always asks for a tape.
+     */
+    static AreaCheck areaCheck(BigDecimal floor, double printed, String roomName) {
+        String p = area(printed);
+        if (roomName != null && REDUCED_AREA.matcher(roomName).find()) {
+            return new AreaCheck(false, "у техпаспорті " + p
+                    + " м² — це площа з понижувальним коефіцієнтом, справжня підлога більша: заміряйте");
+        }
+        if (floor == null) {
+            return new AreaCheck(false, "у техпаспорті " + p + " м² — розміри прочитано не всі, звірте");
+        }
+        double f = floor.doubleValue();
+        if (Math.abs(f - printed) <= Math.max(0.1, printed * AREA_TOLERANCE)) {
+            return new AreaCheck(true, "збігається з техпаспортом (" + p + " м²)");
+        }
+        return new AreaCheck(false, "за розмірами " + area(f) + " м², у техпаспорті " + p
+                + " м² — кімната не прямокутна або цифру прочитано не так, звірте з аркушем");
+    }
+
+    private static String area(double v) {
+        return String.format(Locale.ROOT, "%.2f", v).replaceAll("0$", "").replace('.', ',');
+    }
+
+    private static BigDecimal floorArea(List<SketchParseResponse.Item> items) {
+        return items.stream().filter(i -> "Підлога".equals(i.name()))
+                .map(SketchParseResponse.Item::result).findFirst().orElse(null);
+    }
+
+    /** The verdict on the floor and the ceiling — the two planes the printed area is about. */
+    static List<SketchParseResponse.Item> withAreaCheck(List<SketchParseResponse.Item> items, AreaCheck check) {
+        List<SketchParseResponse.Item> out = new ArrayList<>();
+        for (SketchParseResponse.Item i : items) {
+            if (!"Підлога".equals(i.name()) && !"Стеля".equals(i.name())) {
+                out.add(i);
+                continue;
+            }
+            String note = i.note() == null || i.note().isBlank() ? check.note() : i.note() + "; " + check.note();
+            out.add(new SketchParseResponse.Item(i.type(), i.name(), i.unit(),
+                    check.matches() ? i.confidence() : "low", note, i.payload(), i.result()));
+        }
+        return out;
     }
 
     /**
@@ -740,15 +859,13 @@ public class SketchImportService {
             REPORT THE KIND IN "sheetKind", AND IT DECIDES HOW MUCH WORK TO DO:
               • (A) → "HAND_DRAWN". Read the sheet fully, as described below. This path exists for
                 кроки and handles them well.
-              • (B) or (C) → "PRINTED_PLAN". STOP after naming it: return "rooms": [] and put one
-                line in warnings saying what the sheet is. Do NOT transcribe it here.
-                This is not laziness — a printed plan is passed to the project-import flow, which
-                reconciles each room's PRINTED AREA against its dimension chains, merges several
-                sheets into one set of rooms, and guarantees every room a floor, a ceiling and four
-                walls even where nothing was legible. This path has none of that: it can only return
-                the shapes you draw, so a plan read here loses the printed areas (there is nowhere
-                to put them) and leaves rooms without walls. Naming the sheet is worth more than
-                reading it badly.
+              • (C) → "PASSPORT". Read the sheet fully, by the passport rules below: each room's
+                number, its sizes as an outline walk, its height and its PRINTED AREA. You only
+                transcribe — the system builds the walls and checks your sizes against that area.
+              • (B) → "PRINTED_PLAN". STOP after naming it: return "rooms": [] and put one line in
+                warnings saying what the sheet is. Do NOT transcribe it here. A designer's set
+                carries dimension chains in millimetres across many sheets; it belongs to the
+                project-import flow, and naming it is worth more than reading it badly.
 
             KINDS (A) AND (B) USE MILLIMETRES; only (C) uses metres. When a sheet genuinely mixes
             them, the printed unit or the legend decides, never a habit.
@@ -767,7 +884,9 @@ public class SketchImportService {
                   • «1а / 8,2»   — a letter index ⇒ a room created by splitting room 1 (п.63).
                 On a sheet drawn for a FLAT as a standalone object the bare «N/S» is the APARTMENT
                 number instead (п.66) — one such label for the whole drawing, not one per room.
-                Use the number as the room name when nothing else names it («Приміщення 7»).
+                Put the room's number in "number" («7», «1а», «III») and its AREA in
+                "printedArea" (4,3). "name" is the room's purpose ONLY where a sheet spells it out
+                (the ЕКСПЛІКАЦІЯ's «Призначення приміщення», or a word on the plan) — else "".
                 ⚠️ A different fraction is printed for the flat as a whole — «45,2/62,8», житлова
                 over загальна площа. There BOTH halves carry decimals and both are large. Two
                 decimal numbers ⇒ areas, not a room.
@@ -812,18 +931,24 @@ public class SketchImportService {
                     survey dates stay apart. Green is the newer of the two.
                 Unauthorised building work is marked by a STAMP («Збудовано самовільно»), never by a
                 colour — do not read red as "illegal".
-              - For each room give the surfaces a finisher needs, from the room's own chains: «Стеля»
-                and «Підлога» each as one rect {a, b} of the room's two sides, and «Стіни» as one
-                rect {a = the room's perimeter, b = the ceiling height} with a note saying it was
-                taken as perimeter × height. If a room's own chains are not printed, leave its sizes
-                0 and set confidence low — the printed AREA is not a substitute for them.
+              - A room is sized by the numbers printed INSIDE it, along its walls. Usually that is
+                just TWO — one across, one down (room 1: «2,26» along the bottom, «6,56» up the
+                side). Then the outline is that rectangle, walked clockwise: R 2,26, D 6,56,
+                L 2,26, U 6,56. Where a room has more sides printed (an L, a niche), walk them all.
+                A size printed OUTSIDE the building (the overall chain) belongs to no single room.
+                Never derive a side from the printed area — the system compares the two, and a
+                mismatch is how the master learns the room is not the rectangle it looks like.
+              - Windows and doors on a passport carry no sizes: openings []. Never estimate one.
+              - The height «H=2,57» belongs to the room it is printed in; a room with none gets 0.
               - A circled number by the entrance is the FLAT number, not a room.
               - The photo is of paper, so it is skewed and lit unevenly: read the PRINTED figures
                 only. Never take a size by measuring the image — a perspective makes that wrong.
 
             SEVERAL SHEETS may arrive in one call. They are pages of the SAME flat — a plan and its
             schedule, or a sheet per floor. Carry a room's name from the sheet that names it to the
-            sheet that sizes it, and return each room ONCE.
+            sheet that sizes it, and return each room ONCE. A passport's ЕКСПЛІКАЦІЯ (the table of
+            rooms) is matched to the plan BY ROOM NUMBER: it gives the purpose (name) and the area
+            («Загальна площа», column 6) — a table row is never a room of its own.
 
             YOUR TASK: recognise the rooms, the surfaces in each, and THEIR SIZES; attach each written
             size to the correct side of the correct figure; pick the figure from the allowed shapes.
@@ -836,6 +961,11 @@ public class SketchImportService {
 
             For each room return:
               - name (or "" → the system names it), confidence, note (Ukrainian, "" if nothing).
+                The note is for what only you saw (a struck-through figure, a doubtful digit) —
+                never a missing height or missing openings: the system says those itself.
+              - number: the room's number as printed («7», «1а»), "" if none.
+              - printedArea: the room's AREA as printed on the sheet (a passport's fraction or its
+                ЕКСПЛІКАЦІЯ; a sketch's «S=12,4»), 0 when none is written. Copied, never computed.
               - height: the room's ceiling height as written («h=2,70», «висота 2,85»); 0 when the
                 sheet does not write one (never guessed, never copied from another room unless the
                 sheet says it applies to all rooms).
@@ -954,8 +1084,9 @@ public class SketchImportService {
             List.of("dir", "len", "openings"), Map.of("dir", STRING, "len", NUMBER, "openings", arr(OPENING)));
 
     private static Map<String, Object> roomSchema() {
-        return obj(List.of("name", "confidence", "note", "height", "outline", "items"),
-                Map.of("name", STRING, "confidence", STRING, "note", STRING, "height", NUMBER,
+        return obj(List.of("name", "number", "confidence", "note", "height", "printedArea", "outline", "items"),
+                Map.of("name", STRING, "number", STRING, "confidence", STRING, "note", STRING,
+                        "height", NUMBER, "printedArea", NUMBER,
                         "outline", arr(OUTLINE_SIDE), "items", arr(itemSchema())));
     }
 

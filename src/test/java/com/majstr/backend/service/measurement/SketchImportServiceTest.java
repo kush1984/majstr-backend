@@ -485,6 +485,100 @@ class SketchImportServiceTest {
         assertThat(resp.rooms()).isEmpty();
     }
 
+    // ---- a технічний паспорт is read, and held to its printed areas ---------------------------
+
+    private static String passportRoom(String name, String number, double height, double printedArea,
+                                       double across, double down) {
+        return """
+                {"name":"%s","number":"%s","confidence":"high","note":"","height":%s,"printedArea":%s,
+                 "outline":[%s],"items":[]}"""
+                .formatted(name, number, height, printedArea,
+                        String.join(",", side("R", across), side("D", down), side("L", across), side("U", down)));
+    }
+
+    @Test
+    void theLessonPassport_everyRoomBuiltFromItsTwoSizes_andEachFloorMatchesTheExplication() {
+        // Lesson2/…/4_Техпаспорт_БТІ_план + 4а_експлікація: four rectangles, heights only in 1 and 4.
+        SketchParseResponse resp = parseWith("""
+                {"sheetKind":"PASSPORT","rooms":[%s,%s,%s,%s],"unitGuess":"мм","warnings":[]}"""
+                .formatted(passportRoom("Тамбур", "1", 2.57, 14.8, 2.26, 6.56),
+                        // Opus listed them 1, 3, 2, 4 on one of its reads: the review follows the numbers.
+                        passportRoom("Кімната", "3", 0, 11.3, 4.40, 2.56),
+                        passportRoom("Коридор", "2", 0, 13.3, 3.20, 4.15),
+                        passportRoom("Кухня", "4", 2.50, 9.6, 2.32, 4.13)));
+
+        assertThat(resp.sheetKind()).isEqualTo("PASSPORT");
+        assertThat(resp.unitGuess()).isEqualTo("M"); // a passport is in metres, whatever the model guessed
+        assertThat(resp.rooms()).extracting(SketchParseResponse.Room::name)
+                .containsExactly("1 Тамбур", "2 Коридор", "3 Кімната", "4 Кухня");
+        assertThat(resp.rooms()).extracting(r -> r.items().get(0).result().toPlainString())
+                .containsExactly("14.826", "13.280", "11.264", "9.582");
+        assertThat(resp.rooms()).allSatisfy(r -> {
+            assertThat(r.confidence()).isEqualTo("high");
+            assertThat(r.items().get(0).note()).startsWith("збігається з техпаспортом");
+        });
+        // Room 1 has its height: walls computed. Room 2 has none: walls wait for a tape.
+        assertThat(resp.rooms().get(0).items().get(2).result()).isEqualByComparingTo("5.808"); // 2,26 × 2,57
+        assertThat(resp.rooms().get(1).items().get(2).result()).isNull();
+        verify(extractor, org.mockito.Mockito.times(1)).requestJson(anyList(), any(), any());
+
+        // A height in millimetres («H=2850») is metres; the name is the system's, the same every read.
+        assertThat(SketchImportService.passportHeight(2850)).isEqualTo(2.85);
+        assertThat(SketchImportService.passportHeight("2,57")).isEqualTo(2.57);
+        assertThat(SketchImportService.passportHeight(0)).isEqualTo(0.0);
+
+        assertThat(SketchImportService.roomName("Кухня", "4", 1)).isEqualTo("4 Кухня");
+        assertThat(SketchImportService.roomName("4 Кухня", "4", 1)).isEqualTo("4 Кухня");
+        assertThat(SketchImportService.roomName(null, "1а", 1)).isEqualTo("Приміщення 1а");
+        assertThat(SketchImportService.roomName(null, null, 3)).isEqualTo("Кімната 3");
+        assertThat(SketchImportService.roomName("Спальня", null, 1)).isEqualTo("Спальня");
+        assertThat(java.util.stream.Stream.of("III", "10", "1а", "2", "1").sorted(
+                java.util.Comparator.comparing(SketchImportService::numberKey)).toList())
+                .containsExactly("1", "1а", "2", "10", "III");
+    }
+
+    @Test
+    void aFloorThatMissesThePrintedArea_isFlaggedWithBothFigures() {
+        // The August failure: an L-shaped room read as its two gabarits — 7,74 × 1,35 against 12,4.
+        SketchParseResponse resp = parseWith("""
+                {"sheetKind":"PASSPORT","rooms":[%s],"unitGuess":"м","warnings":[]}"""
+                .formatted(passportRoom("", "7", 2.5, 12.4, 7.74, 1.35)));
+
+        SketchParseResponse.Room room = resp.rooms().get(0);
+        assertThat(room.name()).isEqualTo("Приміщення 7");
+        assertThat(room.confidence()).isEqualTo("low");
+        assertThat(room.items().get(0).confidence()).isEqualTo("low");
+        assertThat(room.items().get(0).note()).contains("за розмірами 10,45 м²", "у техпаспорті 12,4 м²");
+        assertThat(room.items().get(1).note()).contains("у техпаспорті 12,4 м²"); // the ceiling too
+        assertThat(room.items().get(2).confidence()).isEqualTo("high");          // the walls are not about area
+    }
+
+    @Test
+    void aBalconyAreaIsNeverTrusted_itIsPrintedReduced() {
+        SketchParseResponse resp = parseWith("""
+                {"sheetKind":"PASSPORT","rooms":[%s],"unitGuess":"м","warnings":[]}"""
+                .formatted(passportRoom("Балкон", "5", 0, 1.6, 3.2, 1.6)));
+
+        assertThat(resp.rooms().get(0).confidence()).isEqualTo("low");
+        assertThat(resp.rooms().get(0).items().get(0).note()).contains("понижувальним коефіцієнтом");
+    }
+
+    @Test
+    void anEmptyPassportRoomIsReadAgain_likeASketchs() {
+        String empty = """
+                {"sheetKind":"PASSPORT","rooms":[{"name":"","number":"1","confidence":"low","note":"","height":0,
+                  "printedArea":0,"outline":[],"items":[]}],"unitGuess":"м","warnings":[]}""";
+        String good = """
+                {"sheetKind":"PASSPORT","rooms":[%s],"unitGuess":"м","warnings":[]}"""
+                .formatted(passportRoom("", "1", 2.57, 14.8, 2.26, 6.56));
+        given(extractor.requestJson(anyList(), any(), any())).willReturn(empty, good);
+
+        SketchParseResponse resp = service.parse(ownerId, objectId, List.of(sheet("passport.jpg")));
+
+        assertThat(resp.rooms().get(0).items()).isNotEmpty();
+        verify(extractor, org.mockito.Mockito.times(2)).requestJson(anyList(), any(), any());
+    }
+
     @Test
     void aMissingSheetKindLeansTowardsTheImportConveyor() {
         // The default leans away from кроки on purpose. A model that omits the field must not

@@ -1389,6 +1389,18 @@ one-line summary — keep the item in the file as a record.
 - **Next:** offer it to 2–3 masters of the closed PRO group before building.
 
 
+### Estimate lines taken from measurements do not follow a later measurement change
+- **Status:** OPEN — to ask the masters at lesson 2 (2026-12-01), the question is in its scenario.
+- **Since:** 2026-11-30 (owner, preparing lesson 2: «чому ми отак зробили — виправили заміри — рядок
+  кошторису сам не зміниться»)
+- **Context:** «Взяти із замірів» stores the sum as a snapshot (`EstimateService.resolveQuantity`, at the
+  line's save); the line keeps its refs, but editing a measurement later recalculates nothing. Deliberate:
+  a SENT estimate is what the client saw, a SIGNED one is immutable, and the master may have rounded or
+  added a margin by hand (the «Кількість змінена вручну» warning). Same rule as catalog prices.
+- **Notes / options:** DRAFT — lines taken from measurements and not changed by hand recompute on a
+  measurement change; SENT — a banner «заміри змінились — оновити кількості?» with one button; SIGNED —
+  never. Decide after the masters' answer.
+
 ### Pay 149 ₴ to unlock ONE existing view-only object
 - **Status:** RESOLVED 2026-11-28 (backend `a6f2340`, PWA `b034a06`) — owner: «таке робимо»: «Розблокувати →»
   on the banner, `checkout-object?unlock=`, `POST /api/projects/{id}/unlock`.
