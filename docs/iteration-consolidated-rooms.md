@@ -1,7 +1,9 @@
 # A consolidated estimate keeps its rooms (2026-12-07, V232, PWA 1.100.0)
 
-**Status:** built and green locally, not pushed yet. Shipped ahead of the unshipped local work
-(photo markup, act photos, receipt link — they renumber to V233–V235), in its own worktrees off `origin/master`.
+**Status:** SHIPPED 2026-12-07 — backend `68c6003`, PWA `923c6f8` (1.100.0); live on prod (portal serves the
+room grouping, readiness 200). Shipped ahead of the unshipped local work (photo markup, act photos,
+receipt link — they renumber to V233–V235), from worktrees off `origin/master`. The owner tested it on a
+separate local stack (backend 8081 on a copy DB `majstr_rooms`, PWA 5181) before the push.
 
 **A master's request** (Telegram group «Кошториси з Majstr», 2026-12-06): «В мене 1 об'єкт, але три
 приміщення. Щоб не скидати кошторис по одному приміщенні то зробити зведений. Чи можна зробити так???
