@@ -168,7 +168,7 @@ public class SignedDocumentService {
                         i.getCategory(), i.getTrade(), i.getUnit(), i.getQuantity(), i.getUnitPrice(),
                         i.getLineTotal(), i.getPercentBaseKind(), null,
                         i.getBaseOriginLabel(), i.getSortOrder(), EstimateLineNote.forClient(i),
-                        List.copyOf(i.getPercentBaseItemIds())))
+                        List.copyOf(i.getPercentBaseItemIds()), ClientSafeName.of(i.getRoom())))
                         .toList());
         String text = SignedSnapshot.canonical(doc);
         String hash = SignedSnapshot.sha256(text);
@@ -322,7 +322,7 @@ public class SignedDocumentService {
                 .trade(l.trade()).unit(l.unit()).quantity(l.quantity()).unitPrice(l.unitPrice())
                 .lineTotal(l.lineTotal()).percentBaseKind(l.percentBaseKind())
                 .percentBaseItemIds(new ArrayList<>(l.baseItemIds())).baseOriginLabel(l.baseOriginLabel())
-                .sortOrder(l.sortOrder()).note(l.note()).noteVisible(true).build()).toList();
+                .sortOrder(l.sortOrder()).note(l.note()).noteVisible(true).room(l.room()).build()).toList();
         return new FrozenEstimate(contractor, project, client, estimate, items, row.getDocHash(),
                 doc.contractor().branded(), row.getPdfKey());
     }

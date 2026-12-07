@@ -34,5 +34,10 @@ public record PublicEstimateItemView(
          */
         String baseOriginLabel,
         /** The master's comment on this line (V206) — present only when he lets the client see it. */
-        String note
+        String note,
+        /**
+         * The room of a consolidated estimate this line belongs to (V232), or null. The page groups by
+         * room first — a heading and «Разом по приміщенню» each — and by {@link #category} inside it.
+         */
+        String room
 ) {}

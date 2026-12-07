@@ -313,6 +313,7 @@ public class EstimateService {
                     .type(item.getType())
                     .name(item.getName())
                     .category(item.getCategory())
+                    .room(item.getRoom())
                     .trade(item.getTrade())
                     .description(item.getDescription())
                     .note(item.getNote())
@@ -466,9 +467,13 @@ public class EstimateService {
             if (!source.getProject().getId().equals(projectId)) {
                 throw new AccessDeniedException("Estimate does not belong to project " + projectId);
             }
+            // Each source becomes a ROOM of the rollup (V232): the master consolidates «Кухня»,
+            // «Коридор», «Ванна» and the client must still see which line is whose and what each
+            // room costs. Client-safe name — a markup copy is called «Кухня +20%».
+            String room = normalize(ClientSafeName.of(source.getName()));
             // Sources keep counting (the rollup above is the excluded one instead).
             for (EstimateItem item : itemRepository.findByEstimateIdOrderBySortOrderAscIdAsc(sourceId)) {
-                copies.add(copyForConsolidation(consolidated, item, sortOrder++));
+                copies.add(copyForConsolidation(consolidated, item, room, sortOrder++));
             }
         }
         itemRepository.saveAll(copies);
@@ -490,12 +495,16 @@ public class EstimateService {
      * amount) so it reads «−10 % від 5 000 ₴» rather than «база видалена». The frozen amount is exact;
      * only the reconstructed base is display-rounded.</p>
      */
-    private EstimateItem copyForConsolidation(Estimate consolidated, EstimateItem item, int sortOrder) {
+    private EstimateItem copyForConsolidation(Estimate consolidated, EstimateItem item, String room,
+                                              int sortOrder) {
         EstimateItem.EstimateItemBuilder copy = EstimateItem.builder()
                 .estimate(consolidated)
                 .type(item.getType())
                 .name(item.getName())
                 .category(item.getCategory())
+                // A rollup of rollups keeps the rooms it already had; a line with none takes its
+                // source's name.
+                .room(item.getRoom() != null ? item.getRoom() : room)
                 .trade(item.getTrade())
                 .description(item.getDescription())
                 .note(item.getNote())
@@ -921,6 +930,7 @@ public class EstimateService {
                 .type(req.type())
                 .name(req.name().trim())
                 .category(CatalogService.normalizeCategory(req.category()))
+                .room(normalize(req.room()))
                 .trade(trade)
                 .unit(req.unit())
                 .quantity(r.quantity())
@@ -1013,6 +1023,7 @@ public class EstimateService {
                 .unitPrice(percent ? BigDecimal.ZERO : source.getDefaultPrice())
                 .percentBaseKind(percent ? PercentBaseKind.POSITION : null)
                 .sortOrder(req.sortOrder() == null ? 0 : req.sortOrder())
+                .room(normalize(req.room()))
                 .build();
         return savedItemResponse(estimate, item);
     }
@@ -1067,6 +1078,7 @@ public class EstimateService {
                     // a MANUAL base and showed «1 % · 1 000 ₴ — база».
                     .percentBaseKind(source.getUnit() == Unit.PERCENT ? PercentBaseKind.POSITION : null)
                     .sortOrder(e.sortOrder() == null ? 0 : e.sortOrder())
+                    .room(normalize(e.room()))
                     .build());
         }
         itemRepository.saveAll(toSave);
@@ -1203,6 +1215,9 @@ public class EstimateService {
         item.setType(req.type());
         item.setName(req.name().trim());
         item.setCategory(CatalogService.normalizeCategory(req.category()));
+        if (req.room() != null) {
+            item.setRoom(normalize(req.room())); // absent = stays in its room; blank = out of it
+        }
         item.setUnit(req.unit());
         if (percentBoundaryCrossed) {
             item.setSourceUnitPrice(null);
@@ -1296,6 +1311,9 @@ public class EstimateService {
             }
             item.setSortOrder(position++);
             item.setCategory(CatalogService.normalizeCategory(line.category()));
+            if (line.room() != null) {
+                item.setRoom(normalize(line.room())); // absent = stays in its room; blank = out of it
+            }
         }
         // Whatever the request never mentioned keeps its relative order, after the rest.
         for (EstimateItem item : existing) {

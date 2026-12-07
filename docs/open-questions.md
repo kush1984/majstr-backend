@@ -1121,7 +1121,11 @@ one-line summary — keep the item in the file as a record.
   item.
 
 ### Consolidated estimate rendered in SECTIONS, not a flat list
-- **Status:** OPEN
+- **Status:** RESOLVED (2026-12-07, [iteration-consolidated-rooms.md](iteration-consolidated-rooms.md), V232)
+  for the rendering half — a master asked for it: each source estimate is a ROOM of the rollup
+  (`estimate_items.room`), and the editor, the PDF and the portal show room → works/materials → categories
+  with «Разом по приміщенню» and the grand total. **Still open:** «%» lines are still FROZEN at
+  consolidation; a live percent inside its own room (the sectioned math below) was not built.
 - **Since:** Percent-provenance iteration (2026-08-07)
 - **Context:** Consolidating estimates flattens every source's lines into one list, which is why a
   PERCENT line has to be FROZEN at copy time (V88/V92) — its base (a position, or the works/

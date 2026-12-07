@@ -58,6 +58,8 @@ public class EstimatePdfService {
     private static final Color SECTION_BG = new Color(245, 245, 245);
     /** Matches the label the editor shows for unfiled lines. */
     private static final String NO_CATEGORY = "Без категорії";
+    /** The lines of a consolidated estimate that sit in no room (V232). */
+    private static final String NO_ROOM = "Інше";
     private final PdfFontProvider fonts;
     private final FeatureGuard featureGuard;
     private final StorageService storage;
@@ -71,9 +73,14 @@ public class EstimatePdfService {
             SampleMark.addTo(document, model.project(), fonts);
             addHeader(document, model);
             addProjectInfo(document, model);
-            addItemsTable(document, "РОБОТИ", model.workItems());
-            addItemsTable(document, "МАТЕРІАЛИ", model.materialItems());
-            addTotals(document, model);
+            Map<String, List<EstimateItem>> rooms = rooms(model.items());
+            if (rooms.isEmpty()) {
+                addItemsTable(document, "РОБОТИ", model.workItems());
+                addItemsTable(document, "МАТЕРІАЛИ", model.materialItems());
+            } else {
+                addRooms(document, rooms);
+            }
+            addTotals(document, model, rooms);
             addNotesAndSignatures(document, model);
             addDocHashFooter(document, model);
             addReceipts(document, model.receiptImages());
@@ -260,7 +267,60 @@ public class EstimatePdfService {
         table.addCell(value);
     }
 
-    private void addTotals(Document doc, PdfModel model) throws DocumentException {
+    /**
+     * The lines of a consolidated estimate by room (V232), rooms in the order their first line
+     * comes, the lines no room claims last under «Інше». Empty when no line has a room — an ordinary
+     * estimate, which renders exactly as it did before rooms existed.
+     */
+    static Map<String, List<EstimateItem>> rooms(List<EstimateItem> items) {
+        if (items.stream().allMatch(i -> blank(i.getRoom()))) {
+            return Map.of();
+        }
+        Map<String, List<EstimateItem>> rooms = new LinkedHashMap<>();
+        List<EstimateItem> roomless = new ArrayList<>();
+        for (EstimateItem item : items) {
+            if (blank(item.getRoom())) {
+                roomless.add(item);
+            } else {
+                rooms.computeIfAbsent(ClientSafeName.of(item.getRoom().trim()), k -> new ArrayList<>()).add(item);
+            }
+        }
+        if (!roomless.isEmpty()) {
+            rooms.merge(NO_ROOM, roomless, (a, b) -> { a.addAll(b); return a; });
+        }
+        return rooms;
+    }
+
+    private static boolean blank(String s) {
+        return s == null || s.isBlank();
+    }
+
+    /**
+     * A consolidated estimate printed as the estimates it was made of: per room a heading, its works
+     * and its materials (each still split into the categories inside it), and what the room costs.
+     * A master asked for exactly that — «щоб там показувалось теж по приміщеннях, вартість за кожне
+     * приміщення, і потім загальна вартість» — after the mixed list left the client unable to tell
+     * which line was whose.
+     */
+    private void addRooms(Document doc, Map<String, List<EstimateItem>> rooms) throws DocumentException {
+        for (Map.Entry<String, List<EstimateItem>> room : rooms.entrySet()) {
+            Paragraph heading = new Paragraph(room.getKey(), fonts.bold(14));
+            heading.setSpacingBefore(12);
+            heading.setSpacingAfter(2);
+            doc.add(heading);
+            List<EstimateItem> lines = room.getValue();
+            addItemsTable(doc, "РОБОТИ", lines.stream().filter(i -> i.getType() == ItemType.WORK).toList());
+            addItemsTable(doc, "МАТЕРІАЛИ", lines.stream().filter(i -> i.getType() == ItemType.MATERIAL).toList());
+            Paragraph total = new Paragraph("Разом по приміщенню «" + room.getKey() + "»: "
+                    + formatMoney(computeTotals(lines).grand), fonts.bold(11));
+            total.setAlignment(Element.ALIGN_RIGHT);
+            total.setSpacingBefore(4);
+            doc.add(total);
+        }
+    }
+
+    private void addTotals(Document doc, PdfModel model, Map<String, List<EstimateItem>> rooms)
+            throws DocumentException {
         Totals totals = computeTotals(model.items());
 
         PdfPTable table = new PdfPTable(2);
@@ -269,6 +329,10 @@ public class EstimatePdfService {
         table.setSpacingBefore(12);
         table.setWidths(new int[]{2, 1});
 
+        // Each room's cost once more above the grand total — the client compares rooms here.
+        for (Map.Entry<String, List<EstimateItem>> room : rooms.entrySet()) {
+            addTotalRow(table, room.getKey() + ":", formatMoney(computeTotals(room.getValue()).grand), false);
+        }
         addTotalRow(table, "Сума робіт:", formatMoney(totals.works), false);
         addTotalRow(table, "Сума матеріалів:", formatMoney(totals.materials), false);
         addTotalRow(table, "РАЗОМ:", formatMoney(totals.grand), true);

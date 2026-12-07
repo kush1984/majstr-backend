@@ -4,6 +4,7 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 
@@ -14,6 +15,12 @@ import java.math.BigDecimal;
 public record EstimateItemFromCatalogRequest(
         @NotNull @DecimalMin(value = "0.001", message = "quantity must be greater than 0")
         @Digits(integer = 12, fraction = 3) BigDecimal quantity,
-        @PositiveOrZero Integer sortOrder
+        @PositiveOrZero Integer sortOrder,
+        /** The room of a consolidated estimate the line goes into (V232); null/blank = none. */
+        @Size(max = 255) String room
 ) {
+    /** Callers that add outside any room. */
+    public EstimateItemFromCatalogRequest(BigDecimal quantity, Integer sortOrder) {
+        this(quantity, sortOrder, null);
+    }
 }

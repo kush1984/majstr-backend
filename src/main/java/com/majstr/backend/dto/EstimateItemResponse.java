@@ -89,7 +89,9 @@ public record EstimateItemResponse(
         /** The master's own comment (V206); null = none. */
         String note,
         /** Whether the client sees {@link #note}. */
-        boolean noteVisible
+        boolean noteVisible,
+        /** The room of a consolidated estimate this line belongs to (V232); null = none. */
+        String room
 ) {
     public static EstimateItemResponse from(EstimateItem item) {
         return from(item, null);
@@ -124,7 +126,8 @@ public record EstimateItemResponse(
                 closedByActs,
                 item.getSourceUnitPrice(),
                 item.getNote(),
-                item.isNoteVisible()
+                item.isNoteVisible(),
+                item.getRoom()
         );
     }
 }

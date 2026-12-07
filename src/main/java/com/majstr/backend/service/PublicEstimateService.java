@@ -862,7 +862,8 @@ public class PublicEstimateService {
                 item.getCategory(),
                 item.getUnit() == Unit.PERCENT ? item.getPercentBaseKind() : null,
                 item.getBaseOriginLabel(),
-                EstimateLineNote.forClient(item)
+                EstimateLineNote.forClient(item),
+                ClientSafeName.of(item.getRoom())
         );
     }
 

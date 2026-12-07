@@ -30,6 +30,17 @@ public record EstimateItemsOrderRequest(
     public record Line(
             @NotNull UUID id,
             /** null / blank → the "Без категорії" section, same as everywhere else. */
-            @Size(max = 100) String category
-    ) {}
+            @Size(max = 100) String category,
+            /**
+             * The room of a consolidated estimate the line now sits in (V232). Null leaves the room
+             * alone — an older build or its queued arrangement knows nothing of rooms and must not
+             * empty them; blank takes the line out of any room.
+             */
+            @Size(max = 255) String room
+    ) {
+        /** An arrangement that does not touch rooms. */
+        public Line(UUID id, String category) {
+            this(id, category, null);
+        }
+    }
 }

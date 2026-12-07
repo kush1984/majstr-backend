@@ -638,6 +638,21 @@
         /* One portal section per estimate — a strong divider so «Економ» and
            «Преміум» read as separate documents on one page. */
         .estimate-section { margin-top: 30px; }
+        /* A room of a consolidated estimate (V232) — under the estimate's dark band, above that room's
+           tables; lighter than the band so the estimate still reads as the one document. */
+        h3.room-title {
+            font-size: 1.05rem;
+            font-weight: 800;
+            margin: 18px 0 8px;
+            padding: 8px 14px;
+            border-left: 4px solid var(--amber);
+            background: var(--paper-2);
+            color: var(--ink);
+            border-radius: 8px;
+        }
+        .room-total { display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+            font-weight: 800; margin: -4px 2px 6px; }
+        .room-total span:last-child { white-space: nowrap; }
         .estimate-section:first-of-type { margin-top: 0; }
         /* `p.estimate-title`, not `.estimate-title` — this renders as a <p>, and inside a `.card`
            (the Зведення summary rows) the earlier `.card p { color: var(--ink) }` rule has equal
@@ -953,6 +968,29 @@
     // An estimate whose lines carry no category renders exactly as it did before sections existed:
     // no headings, no subtotals. A master who does not file their lines should not be shown a
     // «Без категорії» band over everything, nor a subtotal that just repeats the table's own total.
+    // A consolidated estimate's rooms (V232): the lines by room, rooms in the order their first line
+    // comes, the lines no room claims last under «Інше». null for an ordinary estimate — no line has
+    // a room — which renders exactly as before. Mirrors EstimatePdfService.rooms, so page and PDF agree.
+    function toRooms(items) {
+        if (!(items || []).some(i => (i.room || '').trim())) return null;
+        const rooms = [];
+        const byName = new Map();
+        const roomless = [];
+        for (const item of items) {
+            const name = (item.room || '').trim();
+            if (!name) { roomless.push(item); continue; }
+            let room = byName.get(name);
+            if (!room) {
+                room = { name, items: [] };
+                byName.set(name, room);
+                rooms.push(room);
+            }
+            room.items.push(item);
+        }
+        if (roomless.length) rooms.push({ name: 'Інше', items: roomless });
+        return rooms;
+    }
+
     function toSections(items) {
         const sections = [];
         const byCategory = new Map();
@@ -1163,6 +1201,10 @@
                         <span>Матеріали: ${amount(typeBase(e.items, 'MATERIAL', e.materialsSubtotal))}</span>
                         <span class="summary-total">Разом: ${amount(e.total)}</span>
                     </div>
+                    ${(toRooms(e.items) || []).map(room => `
+                    <div class="summary-figures">
+                        <span>${escapeHtml(room.name)}: ${amount(room.items.reduce((acc, i) => acc + Number(i.lineTotal || 0), 0))}</span>
+                    </div>`).join('')}
                     ${adjustNote(e.markupAmount, e.discountAmount, e.markupPercent, e.discountPercent)}
                 </div>`;
         }).join('');
@@ -1401,8 +1443,21 @@
                     // Computed once per estimate render — the WORK and MATERIAL passes must show
                     // the badge on the same rule (either both do or neither).
                     const showBadges = estimateHasMultipleTrades(est.items);
-                    return renderItems(est.items, 'WORK', est.id, showBadges)
-                         + renderItems(est.items, 'MATERIAL', est.id, showBadges);
+                    const rooms = toRooms(est.items);
+                    if (!rooms) {
+                        return renderItems(est.items, 'WORK', est.id, showBadges)
+                             + renderItems(est.items, 'MATERIAL', est.id, showBadges);
+                    }
+                    // Each room as its own small estimate: heading, its tables, what it costs. The
+                    // fold memory is per room — «Демонтаж» folded in the kitchen stays open in the bath.
+                    return rooms.map(room => {
+                        const foldKey = (est.id || '') + ':room:' + room.name;
+                        const sum = room.items.reduce((acc, i) => acc + Number(i.lineTotal || 0), 0);
+                        return `<h3 class="room-title">${escapeHtml(room.name)}</h3>`
+                             + renderItems(room.items, 'WORK', foldKey, showBadges)
+                             + renderItems(room.items, 'MATERIAL', foldKey, showBadges)
+                             + `<p class="room-total"><span>Разом по приміщенню «${escapeHtml(room.name)}»</span><span>${money(sum)}</span></p>`;
+                    }).join('');
                 })()}
 
                 ${showTotals ? `

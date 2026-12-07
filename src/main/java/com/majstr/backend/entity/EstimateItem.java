@@ -54,6 +54,14 @@ public class EstimateItem {
     private String category;
 
     /**
+     * The room of a consolidated estimate this line belongs to (V232) — the source estimate's name,
+     * copied at consolidation. Every screen groups by room first, then by {@link #category} inside
+     * it, with a subtotal per room. Null on an ordinary estimate, which renders as it always did.
+     */
+    @Column(name = "room", length = 255)
+    private String room;
+
+    /**
      * Snapshot of the catalog position's trade at the moment the line was added (V125). Nullable:
      * a line the master typed himself (no catalog source) or an ADDENDUM row (off-estimate act
      * work) stays NULL — the read side hides the trade badge either way, and NULL is deliberately

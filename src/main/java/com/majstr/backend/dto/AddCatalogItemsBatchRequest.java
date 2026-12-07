@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -31,11 +32,18 @@ public record AddCatalogItemsBatchRequest(
              * Makes a replayed offline batch idempotent per line instead of duplicating the
              * whole selection. Null for an ordinary online add.
              */
-            UUID id
+            UUID id,
+            /** The room of a consolidated estimate the line goes into (V232); null/blank = none. */
+            @Size(max = 255) String room
     ) {
         /** Online callers that don't author offline. */
         public Entry(UUID catalogItemId, BigDecimal quantity, Integer sortOrder) {
-            this(catalogItemId, quantity, sortOrder, null);
+            this(catalogItemId, quantity, sortOrder, null, null);
+        }
+
+        /** Callers that add outside any room. */
+        public Entry(UUID catalogItemId, BigDecimal quantity, Integer sortOrder, UUID id) {
+            this(catalogItemId, quantity, sortOrder, id, null);
         }
     }
 }

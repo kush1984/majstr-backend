@@ -42,8 +42,9 @@ import java.util.UUID;
  */
 public final class SignedSnapshot {
 
-    /** 2 = an estimate line carries the master's client-visible {@code note} (V206). */
-    public static final int SCHEMA = 2;
+    /** 2 = an estimate line carries the master's client-visible {@code note} (V206);
+     *  3 = and the {@code room} of a consolidated estimate it sits in (V232). */
+    public static final int SCHEMA = 3;
 
     private static final JsonMapper CANONICAL = JsonMapper.builder()
             .enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
@@ -114,7 +115,7 @@ public final class SignedSnapshot {
                                Unit unit, BigDecimal quantity, BigDecimal unitPrice,
                                BigDecimal lineTotal, PercentBaseKind percentBaseKind,
                                UUID percentBaseItemId, String baseOriginLabel, int sortOrder,
-                               String note, List<UUID> percentBaseItemIds) {
+                               String note, List<UUID> percentBaseItemIds, String room) {
 
         @JsonIgnore
         public List<UUID> baseItemIds() {

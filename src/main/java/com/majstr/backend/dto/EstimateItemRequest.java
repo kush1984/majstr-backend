@@ -76,8 +76,25 @@ public record EstimateItemRequest(
          * protection the feature needs: a percentage can never point at a percentage, so no cycle
          * can be built in the first place.</p>
          */
-        @Size(max = 200) List<UUID> percentBaseItemIds
+        @Size(max = 200) List<UUID> percentBaseItemIds,
+        /**
+         * The room of a consolidated estimate the line goes into (V232). <b>Three-valued</b>, like
+         * {@link #note}: absent (null) leaves an edited line where it is — an older build, or its
+         * offline queue, never sends it and must not pull lines out of their rooms; blank takes the
+         * line out of any room; text puts it in that room. On a new line, null and blank are the same:
+         * no room.
+         */
+        @Size(max = 255) String room
 ) {
+
+    /** Every caller that names its base lines but not a room — the line stays where it is. */
+    public EstimateItemRequest(ItemType type, String name, String category, Unit unit, BigDecimal quantity,
+                               BigDecimal unitPrice, Integer sortOrder, List<UUID> measurementRefs,
+                               boolean quantityManual, PercentBaseKind percentBaseKind, UUID percentBaseItemId,
+                               String note, Boolean noteVisible, List<UUID> percentBaseItemIds) {
+        this(type, name, category, unit, quantity, unitPrice, sortOrder, measurementRefs, quantityManual,
+                percentBaseKind, percentBaseItemId, note, noteVisible, percentBaseItemIds, null);
+    }
 
     /** Every caller that does not touch the comment — it stays as it is. */
     public EstimateItemRequest(ItemType type, String name, String category, Unit unit, BigDecimal quantity,
