@@ -400,3 +400,19 @@ documented here after the fact):
   (opens the act PDF via a pattern that survives iOS Safari's popup/focus rules — same class of fix as
   the earlier copy-link iOS fix). Tests: `openPdfTab.test.ts`, expanded `WorkActIntegrationTest`,
   `PublicActPortalControllerTest`, rate-limiter tests.
+
+## Handing the act over from its own screen (2026-12-08, PWA `4d35d28`)
+
+Owner's round: «кнопка поділитись захована» (a 🔗 icon in the header) and the «Акти» tab had only
+the «＋». PWA-only, no backend change.
+
+- **Bottom bar = «Зберегти» + «📤 Надіслати»** («🔗 Посилання» once SENT). An unsaved or new act is
+  ASKED first («Спершу збережемо зміни / акт») with one «Зберегти і надіслати» / «Зберегти і
+  відкрити PDF» — the same save-first door (`beforeHandingOver`) the share and PDF already used
+  (review P-37), now said instead of silent. A new act is created, moved onto its real URL and its
+  share sheet opens there (`location.state.share`).
+- **«Що далі?» (`ActNextStep`)** at the end of the act, the twin of `EstimateNextStep`: DRAFT/REJECTED
+  — send for signature (primary), sign on the spot, PDF; SENT — show the link; SIGNED — PDF, share.
+  The paper signature asks nothing extra: `signNow` already saves first.
+- **«Акти» tab** — a visible «＋ Новий акт» button (empty state and under the list) whenever an act
+  can be started; blocked states keep their explanation line and no button.

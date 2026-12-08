@@ -382,3 +382,12 @@ overpayment is shown as an overpayment instead of being clamped. This screen is 
 «Заробив» stays `income − outlays` and a refund is still the info line beside it — the fix was that
 the object had no such reader at all. Full round:
 [iteration-money-audit-3.md](iteration-money-audit-3.md).
+
+## No category on his own row (2026-12-08, PWA `4d35d28`)
+
+A master picked «Аванс» in «Мої гроші» → «Новий запис» and expected it on an object; it is his own
+`cash_entry`, outside every object's economy, and on an object-filtered screen it even vanished from
+view. The sheet now asks no category for his own row (create or edit — a category an old row carries
+is kept) and says up front: only personal money goes here, a client's payment or an object's expense
+is recorded on the object. An object expense opened from the feed keeps its three categories.
+Nothing reads a cash category in any total, so nothing else changed.
