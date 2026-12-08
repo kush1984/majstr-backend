@@ -331,9 +331,10 @@ public class WorkActService {
         // The receipt ROWS cascade; the photographed slips behind them did not (review B-48). Each
         // is financial personal data, and they used to outlive the act they were attached to with
         // nothing left pointing at them — the same leak B-26 closed for a project delete. Keys
-        // collected BEFORE the cascade, deleted AFTER the commit (B-25).
-        List<String> blobKeys = receiptRepository.findByWorkActIdNewestFirst(id).stream()
-                .map(com.majstr.backend.entity.WorkActReceipt::getStorageKey)
+        // collected BEFORE the cascade, deleted AFTER the commit (B-25). Keys, never the rows: a
+        // loaded receipt still references the removed act and the flush fails (a 500 on any act
+        // with receipts).
+        List<String> blobKeys = receiptRepository.findStorageKeysByWorkActId(id).stream()
                 .filter(k -> k != null && !k.isBlank())
                 .toList();
         workActRepository.delete(act); // items cascade at the DB level

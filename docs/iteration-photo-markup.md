@@ -1,6 +1,6 @@
 # «Розмітка на фото», step 1 — dimensions, openings and points over an object photo (beta)
 
-**Status:** built and green locally, **not committed** (waits for the owner's OK). Migrations **V233**
+**Status:** shipped 2026-12-08 (backend `8862385`, PWA `d498aa2`). Migrations **V233**
 and **V234** (the follow-ups below). PWA 1.101.0 (1.100.0 went to the rooms change, shipped first). Beta: off for everyone until the admin switches it on
 per master.
 

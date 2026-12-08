@@ -247,6 +247,26 @@ class ReceiptLinkIntegrationTest extends IntegrationTestBase {
         assertThat(objectKey).isNotNull();
     }
 
+    @Test
+    void deletingADraftActWithReceipts_freesTheObjectReceipt_andKeepsItsPhoto() throws Exception {
+        UUID objectReceipt = objectReceiptWithPhoto(new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 7});
+        String objectKey = jdbc.queryForObject("SELECT storage_key FROM project_receipt WHERE id = ?", String.class, objectReceipt);
+        UUID act = draftAct(true);
+        receiptService.addFromObject(act, owner.getId(), null, objectReceipt);
+        actReceipt(act, "500.00"); // and a paper photographed on the act itself
+
+        // It used to load the receipt rows to collect their photo keys, and the flush then refused a
+        // row pointing at the removed act — a 500 on every act with a receipt.
+        workActService.delete(act, owner.getId());
+
+        assertThat(workActRepository.existsById(act)).isFalse();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM work_act_receipt WHERE work_act_id = ?",
+                Integer.class, act)).isZero();
+        assertThat(projectReceiptService.list(project.getId(), owner.getId()).items().getFirst().inOpenActNumber())
+                .isNull();
+        assertThat(stored(objectKey)).isTrue();
+    }
+
     // ---- the safety net: a paper photographed twice anyway --------------------------------------
 
     @Test

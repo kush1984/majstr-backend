@@ -1,8 +1,6 @@
 # «Взяти з чеків обʼєкта» — one paper on both sides, even without a QR
 
-**Status:** built and green locally, **not committed** (waits for the owner's OK; it sits in the same work
-tree as the uncommitted photo-markup beta, V233–V234 — the owner asked to test and commit everything
-together). Migration **V235**. PWA 1.101.0. Closes open question «Це той самий чек?» for a paper with no QR
+**Status:** shipped 2026-12-08 together with the photo-markup beta (backend `8862385`, PWA `d498aa2`). Migration **V235**. PWA 1.101.0. Closes open question «Це той самий чек?» for a paper with no QR
 (B-85 photo half).
 
 ## The bug (confirmed before the fix)
@@ -117,3 +115,11 @@ sticks, «Так» links; a different sum or a paper with a code is never asked)
 +3 two-hop incl. A's object receipt in B's body), request-contract snapshot, existing receipt tests green.
 PWA: `ActReceiptLink.test.tsx` (takeable filter, the hint line, the sheet takes the ticked in order,
 offline-disabled, «Так» / «Ні», a taken receipt asks nothing).
+
+## Follow-up 2026-12-08: deleting a draft act with a receipt was a 500
+
+Found while checking lesson 3 against this change: `WorkActService.delete` loaded the act's receipt rows to
+collect their photo keys, and the flush then refused a managed row pointing at the removed act
+(`TransientPropertyValueException`). Older than V235 — any act with a receipt, taken or photographed. The keys
+now come from `findStorageKeysByWorkActId` (a projection, nothing loaded);
+`ReceiptLinkIntegrationTest.deletingADraftActWithReceipts_freesTheObjectReceipt_andKeepsItsPhoto`.

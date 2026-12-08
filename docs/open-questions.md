@@ -596,7 +596,7 @@ one-line summary — keep the item in the file as a record.
   other half of B-103 (uncounted estimates leave the portal, the picker hides them) shipped.
 
 ### «Це той самий чек?» for a paper with no QR (B-85 photo half)
-- **Status:** RESOLVED (2026-12-04, V235, not committed yet) — «Взяти з чеків обʼєкта» links the two rows
+- **Status:** RESOLVED (2026-12-04, V235, shipped 2026-12-08 `8862385`) — «Взяти з чеків обʼєкта» links the two rows
   by id, and a paper photographed twice anyway is ASKED about (same sum, ±3 days), never linked by itself.
   See [iteration-receipt-link.md](iteration-receipt-link.md). Left open below: offline take, the reverse
   direction, old doubles.
@@ -4525,7 +4525,7 @@ one-line summary — keep the item in the file as a record.
   grows into the new cap.
 
 ### Photo markup → «Траса»: metres and fittings
-- **Status:** IN_PROGRESS (2026-12-07, PWA 1.101.0, not committed yet) — METRES built: «Траса» (layer v2,
+- **Status:** IN_PROGRESS (2026-12-07, PWA 1.101.0, shipped 2026-12-08 `8862385`) — METRES built: «Траса» (layer v2,
   `route` item) sums metres per route type, typed or ≈ from the photo's typed dimensions, and «В кошторис з
   фото» turns them into lines of his catalog. Still open: fittings (bends/tees at the vertices), materials
   / the shopping list, штроба metres from electric routes.
@@ -4537,7 +4537,7 @@ one-line summary — keep the item in the file as a record.
   whether its totals go to the shopping list.
 
 ### Photo markup → measurements («стіна мінус прорізи»)
-- **Status:** RESOLVED (2026-12-07, PWA 1.101.0, not committed yet) — «В обміри» (`toMeasurements.ts`) writes
+- **Status:** RESOLVED (2026-12-07, PWA 1.101.0, shipped 2026-12-08 `8862385`) — «В обміри» (`toMeasurements.ts`) writes
   one SURFACE: a wall (width = Σ horizontals, height = the longest vertical, minus the ticked openings) or a
   floor/plan, into a new or existing room, through the offline-safe measurement actions; the copy is the
   master's to edit. See iteration-photo-markup.md «В обміри — step 3».
@@ -4558,7 +4558,7 @@ one-line summary — keep the item in the file as a record.
   meters masters own before choosing a brand.
 
 ### Photo markup: a photo shown under an ACT
-- **Status:** RESOLVED (2026-12-04, V234, not committed yet) — «Фото до акта»: the master picks object photos
+- **Status:** RESOLVED (2026-12-04, V234, shipped 2026-12-08 `8862385`) — «Фото до акта»: the master picks object photos
   in the act editor («Приховані роботи» first), the client sees them on the act page and in its PDF, and the
   signature keeps its own copy. See iteration-photo-markup.md «Follow-ups».
 - **Since:** 2026-12-03, V233

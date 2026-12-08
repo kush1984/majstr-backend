@@ -182,6 +182,14 @@ public interface WorkActReceiptRepository extends JpaRepository<WorkActReceipt, 
             """)
     List<String> findStorageKeysByProjectId(@Param("projectId") UUID projectId);
 
+    /** The stored photos of ONE act's receipts, for an act delete. Keys only: a loaded receipt row
+     *  would still point at the act being removed, and Hibernate refuses that flush. */
+    @Query("""
+            SELECT r.storageKey FROM WorkActReceipt r
+            WHERE r.workAct.id = :actId
+            """)
+    List<String> findStorageKeysByWorkActId(@Param("actId") UUID actId);
+
     /**
      * Every SIGNED act of the master that bills receipts, with what they bill (paid less returned),
      * oldest signature first — the material the client's «на матеріал» money is applied to,
