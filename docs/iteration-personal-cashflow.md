@@ -391,3 +391,9 @@ view. The sheet now asks no category for his own row (create or edit — a categ
 is kept) and says up front: only personal money goes here, a client's payment or an object's expense
 is recorded on the object. An object expense opened from the feed keeps its three categories.
 Nothing reads a cash category in any total, so nothing else changed.
+
+**Same day, PWA `0f1a774` — labels.** «Особисте» set his object earnings and object expenses (a
+grinder bought for object A is his money too) against «his own». Nothing in the figures changed; the
+names did: the default filter is «💰 Усі мої гроші» (every object + rows with no object), the other
+one and the card are «🧰 Без обʼєкта» (what no object knows), and the new-record hint says «гроші без
+обʼєкта: пальне, інструмент, податки».
