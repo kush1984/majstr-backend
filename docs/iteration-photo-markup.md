@@ -381,3 +381,15 @@ Choosing act photos offline.
   pick from the catalog sits above it.
 - Not done: a badge on the photo tile in «Фото» saying what was taken; a «Надіслано» estimate takes lines
   (the client sees them); with every estimate signed the sheet creates a plain DRAFT, not an ADDENDUM.
+
+### Same day, second batch (PWA `d8a5684`)
+
+- **A wrong line could not be fixed** — a line was picked only by its number plate; a tap on the line
+  itself drew a new one. Now a tap anywhere ALONG a dimension / opening / route picks it
+  (`onSegmentInterior`, ends excluded so a chained size still starts at an end). The element's panel
+  carries «🗑 Видалити» (before: only «Ще → Видалити позначене»); a picked point gets a «Видалити / Готово»
+  row; «↶ Скасувати» is labelled on every width (title and «Бета» hide under 400 px instead).
+- **Which estimate:** drafts first, each option «Назва · статус»; a SENT one says the client sees new lines;
+  with every estimate signed the sheet says a new one is made for the extra works (a plain DRAFT the client
+  signs on its own — no ADDENDUM).
+- **The photo tile** shows «✅ У кошторисі» / «✅ В обмірах» from `markupTaken` (this phone only).
