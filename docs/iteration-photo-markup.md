@@ -366,3 +366,18 @@ Choosing act photos offline.
 - iOS Safari: `createImageBitmap(…, {imageOrientation})` and the Cache API are supported in current
   versions; the beta testers are Android first.
 - The loupe is drawn by the same scene code; a very large layer makes it the costliest frame.
+
+## Owner's prod round (2026-12-08, PWA `d41f3b3`)
+
+- **«Готово» asked «Що далі?» every time, even after both steps were done** — the done ticks lived only in
+  the open editor. Now `markupTaken.ts` remembers on the phone, per photo, a signature of what was TAKEN
+  (`photoQuantities` for the estimate; the surface read both ways for measurements). The same counts /
+  sizes ask nothing — «Готово» goes back to the photos; a photo changed since asks only the changed step and
+  says «З цього фото вже додавали — додасться все ще раз» (a second take adds everything, not the delta).
+  Lost storage just asks once more. Marked from both doors («Що далі?» and «⋯»).
+- **A done step is green** (`success` tokens), «Вже додано ✓ Тапніть, щоб додати ще раз».
+- **The proposals vanished once he tried his own position** — the candidate list rendered only while the
+  row had no position. It now stays («Запропоновані:»), the picked one marked ✓ / `aria-pressed`; his own
+  pick from the catalog sits above it.
+- Not done: a badge on the photo tile in «Фото» saying what was taken; a «Надіслано» estimate takes lines
+  (the client sees them); with every estimate signed the sheet creates a plain DRAFT, not an ADDENDUM.
