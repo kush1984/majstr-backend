@@ -61,7 +61,9 @@ public record AdminUserDetail(
         long invitedPaidCount,
         // The number he shared with the Telegram bot (V226) — the admin calls on it; never printed.
         String contactPhone,
-        Instant contactPhoneAt
+        Instant contactPhoneAt,
+        // «Розмітка на фото» beta is on for him (V233) — the admin's switch on this card.
+        boolean betaPhotoMarkup
 ) {
     /** Estimate counts split by status, plus the total. */
     public record EstimateBreakdown(long total, long draft, long sent, long signed, long rejected) {}

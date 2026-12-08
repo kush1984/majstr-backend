@@ -22,15 +22,16 @@ public interface SignedDocumentRepository extends JpaRepository<SignedDocument, 
             """, nativeQuery = true)
     List<String> findStorageKeysByEstimateId(@Param("estimateId") UUID estimateId);
 
-    /** The same for a whole object, its acts' signatures included. */
+    /** The same for a whole object, its acts' signatures included — and the photo copies an act's
+     *  signature keeps (V234), whose keys live only inside its snapshot. */
     @Query(value = """
             WITH docs AS (
-                SELECT d.pdf_key, d.logo_key
+                SELECT d.pdf_key, d.logo_key, d.snapshot
                   FROM signed_document d
                   JOIN estimates e ON e.id = d.estimate_id
                  WHERE e.project_id = :projectId
                 UNION ALL
-                SELECT d.pdf_key, d.logo_key
+                SELECT d.pdf_key, d.logo_key, d.snapshot
                   FROM signed_document d
                   JOIN work_act a ON a.id = d.work_act_id
                  WHERE a.project_id = :projectId
@@ -38,6 +39,9 @@ public interface SignedDocumentRepository extends JpaRepository<SignedDocument, 
             SELECT pdf_key FROM docs WHERE pdf_key IS NOT NULL
             UNION ALL
             SELECT logo_key FROM docs WHERE logo_key IS NOT NULL
+            UNION ALL
+            SELECT p ->> 'storageKey'
+              FROM docs, jsonb_array_elements(COALESCE(docs.snapshot::jsonb -> 'photos', '[]'::jsonb)) p
             """, nativeQuery = true)
     List<String> findStorageKeysByProjectId(@Param("projectId") UUID projectId);
 }

@@ -124,6 +124,20 @@ public class WorkActReceipt {
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;
 
+    /**
+     * The object receipt this paper was TAKEN from («Взяти з чеків обʼєкта», V235), or the one the master
+     * confirmed as its twin. The link by id is what makes a paper without a fiscal QR one paper on both
+     * sides — see {@code ReceiptTwins}. Nulled when the object receipt is deleted; the act row keeps its
+     * own copy of everything.
+     */
+    @Column(name = "source_project_receipt_id")
+    private UUID sourceProjectReceiptId;
+
+    /** He answered «Ні, інший» to a possible twin (V235): never asked again. */
+    @Column(name = "twin_dismissed", nullable = false)
+    @Builder.Default
+    private boolean twinDismissed = false;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

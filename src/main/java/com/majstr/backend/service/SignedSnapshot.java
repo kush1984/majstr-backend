@@ -43,8 +43,9 @@ import java.util.UUID;
 public final class SignedSnapshot {
 
     /** 2 = an estimate line carries the master's client-visible {@code note} (V206);
-     *  3 = and the {@code room} of a consolidated estimate it sits in (V232). */
-    public static final int SCHEMA = 3;
+     *  3 = and the {@code room} of a consolidated estimate it sits in (V232);
+     *  4 = an act may carry the photos the master put with it (V234). */
+    public static final int SCHEMA = 4;
 
     private static final JsonMapper CANONICAL = JsonMapper.builder()
             .enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
@@ -100,9 +101,23 @@ public final class SignedSnapshot {
     /** The «ДОВІДКОВО» figures as of the signature (B-94); null when the act printed no block. */
     public record Cumulative(BigDecimal accepted, BigDecimal contracted) { }
 
+    /**
+     * A photo the master put with the act (V234), as the client was shown it — the markup's composite
+     * when there was one. {@code storageKey} is this signature's OWN copy of that picture, so a later
+     * edit or delete of the photo changes nothing that was signed; {@code sha256} certifies its bytes.
+     */
+    public record ActPhoto(UUID photoId, String caption, boolean hiddenWorks, String storageKey, String sha256) { }
+
+    /** {@code photos} (V234) is written only when there are some, so an act without photos — and every
+     *  one signed before them — keeps exactly the canonical text it had. */
     public record ActDoc(int schema, Contractor contractor, ProjectPart project, ClientPart client,
                          ActPart act, Signer signer, List<ActLine> lines, List<ActReceipt> receipts,
-                         Map<UUID, String> estimateNames, Cumulative cumulative) { }
+                         Map<UUID, String> estimateNames, Cumulative cumulative,
+                         @JsonInclude(JsonInclude.Include.NON_EMPTY) List<ActPhoto> photos) {
+        public List<ActPhoto> photosOrEmpty() {
+            return photos == null ? List.of() : photos;
+        }
+    }
 
     public record EstimatePart(UUID id, String name, EstimateKind kind, LocalDate validUntil,
                                String notes, BigDecimal depositAmount, Instant createdAt) { }

@@ -216,7 +216,9 @@ one-line summary — keep the item in the file as a record.
   ONE op with per-line ids), notes and economy expenses (O4), shopping-list writes, act receipts
   and cash entries all ride `offlineMutate`. **What actually remains is two things**: the general
   **blob outbox (O6)** — a progress photo and the estimate-side receipt import are still
-  online-only, act receipts being the one exception already built — and a **conflict UI** for the
+  online-only, act receipts being the one exception already built (2026-12-04: an OBJECT photo taken on the
+  Фото tab now queues too — `projectPhoto`, iteration-photo-markup follow-ups; the estimate-side receipt import
+  and «Чеки обʼєкта» are still online-only) — and a **conflict UI** for the
   case where a replayed op meets a server state that moved. Anything else in the notes below that
   reads as pending should be checked against the code before it is believed.
 - **Since:** Offline-first iteration (2026-07-22)
@@ -594,7 +596,10 @@ one-line summary — keep the item in the file as a record.
   other half of B-103 (uncounted estimates leave the portal, the picker hides them) shipped.
 
 ### «Це той самий чек?» for a paper with no QR (B-85 photo half)
-- **Status:** OPEN
+- **Status:** RESOLVED (2026-12-04, V235, not committed yet) — «Взяти з чеків обʼєкта» links the two rows
+  by id, and a paper photographed twice anyway is ASKED about (same sum, ±3 days), never linked by itself.
+  See [iteration-receipt-link.md](iteration-receipt-link.md). Left open below: offline take, the reverse
+  direction, old doubles.
 - **Since:** review round 4 §2, B-97 (2026-10-08)
 - **Context:** the duplicate warning between an object receipt and an act receipt rests on the printed
   fiscal identity (V134, `ReceiptIdentityIndex`). A till slip with no readable QR — a handwritten
@@ -1740,7 +1745,11 @@ one-line summary — keep the item in the file as a record.
   has one unit; mixing metres and square-metres into one quantity is meaningless.
 
 ### Surface shapes: real camera photo of the wall with dimension labels on top
-- **Status:** OPEN
+- **Status:** IN_PROGRESS (2026-12-03) — step 1 built as a BETA: «Розмітка на фото» (V233 + V234 follow-ups, PWA 1.101.0) —
+  sizes, openings, numbered points, labels and the «Приховані роботи» stamp drawn over an object photo, the
+  composite shown to the client; 2026-12-07 «Траса», «В кошторис з фото» and «В обміри» (PWA only). Not
+  committed yet at the time of writing. See [iteration-photo-markup.md](iteration-photo-markup.md) and the
+  follow-ups below.
 - **Since:** Surface-shapes iteration (2026-07-16)
 - **Context:** The shapes iteration draws **schematic SVG diagrams** (letters = input fields) —
   deliberately NOT a camera photo. A master might instead want to snap the actual wall and label
@@ -4498,6 +4507,89 @@ one-line summary — keep the item in the file as a record.
      face; a hint on the materials screen?
 - **Notes:** the read-only (signed) estimate row still keeps the (i) as its own column — owner,
   2026-11-27: leave as is.
+
+### Are object tasks and notes typed by hand at all?
+
+- **Status:** OPEN
+- **Since:** 2026-12-02, PWA 1.99.0 ([iteration-tasks-notes-one-sheet.md](iteration-tasks-notes-one-sheet.md))
+- **Context:** the owner found «Швидкий запис», «Що треба зробити» and «Нотатки» confusing; they now
+  share one ⋮ entry and one sheet, nothing removed. Before dropping either, count on prod how many
+  masters write tasks / notes by hand vs through the bot and «Вхідні».
+
+### The PWA's main chunk is past 2 MB
+
+- **Status:** OPEN
+- **Since:** 2026-12-01, PWA `dff17f9`
+- **Context:** `main-*.js` crossed Workbox's 2 MiB precache default on Cloudflare and 1.98.0 failed to
+  deploy; the cap was raised to 4 MiB. Splitting the main chunk (lazy routes) is the real fix, before it
+  grows into the new cap.
+
+### Photo markup → «Траса»: metres and fittings
+- **Status:** IN_PROGRESS (2026-12-07, PWA 1.101.0, not committed yet) — METRES built: «Траса» (layer v2,
+  `route` item) sums metres per route type, typed or ≈ from the photo's typed dimensions, and «В кошторис з
+  фото» turns them into lines of his catalog. Still open: fittings (bends/tees at the vertices), materials
+  / the shopping list, штроба metres from electric routes.
+- **Since:** 2026-12-03, V233 ([iteration-photo-markup.md](iteration-photo-markup.md))
+- **Context:** a plumber/electrician draws the run on the photo before the wall is closed. The layer's
+  colours are already trades (cold/hot water, electrics) and every element keeps its own value, so a
+  «Траса» tool (a polyline with a length per segment, bends/tees counted at the vertices) can sum metres
+  per colour and count fittings. Not built in step 1. Decide: a new item kind in the layer (`v` bump), and
+  whether its totals go to the shopping list.
+
+### Photo markup → measurements («стіна мінус прорізи»)
+- **Status:** RESOLVED (2026-12-07, PWA 1.101.0, not committed yet) — «В обміри» (`toMeasurements.ts`) writes
+  one SURFACE: a wall (width = Σ horizontals, height = the longest vertical, minus the ticked openings) or a
+  floor/plan, into a new or existing room, through the offline-safe measurement actions; the copy is the
+  master's to edit. See iteration-photo-markup.md «В обміри — step 3».
+- **Since:** 2026-12-03, V233
+- **Context:** a wall's two sizes and its openings (W × H × count) are on the photo already; turning them into
+  a SURFACE measurement (Σ plane − openings) would save typing them twice. Needs a way to say which two
+  sizes are the wall's width and height (a «стіна» item or a tick), and the measurement must stay the
+  master's to edit after the copy (snapshot, like estimate lines).
+
+### Photo markup → Bluetooth laser meters
+- **Status:** OPEN
+- **Since:** 2026-12-03 (asked by a master after the 2026-12-01 meeting)
+- **Context:** a dimension already carries `source: 'manual' | 'laser'`. Two paths: (1) the meter's
+  **keyboard (HID) mode** types into the keypad's field today — works on iPhone and Android, needs only that
+  the field accepts what it types (unit, a trailing «m», an Enter); (2) **Web Bluetooth** per brand (Leica,
+  Bosch, Mileseey…), **Android Chrome only — iOS Safari has no Web Bluetooth**, and every brand speaks its
+  own protocol. A store app (Capacitor) would open iOS but not the per-brand work. Ask the channel which
+  meters masters own before choosing a brand.
+
+### Photo markup: a photo shown under an ACT
+- **Status:** RESOLVED (2026-12-04, V234, not committed yet) — «Фото до акта»: the master picks object photos
+  in the act editor («Приховані роботи» first), the client sees them on the act page and in its PDF, and the
+  signature keeps its own copy. See iteration-photo-markup.md «Follow-ups».
+- **Since:** 2026-12-03, V233
+- **Context:** the owner's brief asked for «Приховані роботи» to appear under the relevant estimate OR act.
+  The act's portal (`?a=`) shows no object photos at all today (only the act's own receipts), so step 1 keeps
+  the existing rules (estimate-linked under the estimate, unlinked in «Фото обʼєкта», the photos link). An
+  act link would be a photo → act relation and a block on the act page.
+
+### «Скасувати» in a leave-guard dialog still leaves the screen (Android «Назад»)
+- **Status:** OPEN
+- **Since:** 2026-12-04 (found while looking at the photo-markup follow-ups in a real browser)
+- **Context:** `useLeaveGuard` + a `ConfirmDialog`: system «Назад» on a screen with unsaved edits opens
+  the dialog as intended, but «Скасувати» does NOT keep the master on the screen — he lands on the
+  previous one anyway. Reproduced on the ACT editor (pre-existing, not new) and on the markup editor
+  (Playwright, 375 px: edit → `goBack()` → «Скасувати» → URL is the previous screen). Likely a race
+  between react-router's blocker restoring the POP and `modalHistory` pushing/popping the dialog's own
+  history entry (`closeModalEntry` → `history.go(-1)` after `blocker.reset()`).
+- **Notes / options:** the markup editor is covered meanwhile by its DRAFT (the work comes back on the
+  next open); the act editor has no draft, so there the edits are lost. Fix in the shared pair
+  (`useLeaveGuard` / `modalHistory`), with a test that drives a real POP, not a click on ✕.
+
+### Receipt link: what v1 leaves out (iteration-receipt-link)
+- **Status:** OPEN
+- **Since:** 2026-12-04, V235
+- **Context:** (1) **Offline take-from-object** — the photo is copied on the server, so the action is
+  disabled without a connection; a queued take would need the outbox to carry only the id. (2) **The reverse
+  direction** — an object receipt photographed AFTER the act was signed, no QR: nothing asks, the act is
+  frozen. (3) **Old doubles** — no backfill (signed acts are frozen); the SQL that lists likely ones is in
+  the iteration doc, for the owner to look at by hand.
+- **Notes / options:** (1) is cheap once a master asks; (2) could reuse `PossibleTwins` from the object side
+  as a warning only.
 
 ---
 

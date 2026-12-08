@@ -15,7 +15,9 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -85,19 +87,30 @@ class ActReceiptReconciler {
                 .filter(r -> r.billedAmount().signum() > 0)
                 .toList();
         Set<String> keys = new HashSet<>();
+        Set<UUID> linked = new HashSet<>();
         for (WorkActReceipt r : billed) {
             String key = keyOf(r.getFiscalFn(), r.getFiscalId());
             if (key != null) {
                 keys.add(key);
             }
+            if (r.getSourceProjectReceiptId() != null) {
+                linked.add(r.getSourceProjectReceiptId()); // taken from the object (V235) — no QR needed
+            }
         }
-        if (keys.isEmpty()) {
-            return; // no identified paper on this act — nothing can be matched, and nothing is guessed
+        if (keys.isEmpty() && linked.isEmpty()) {
+            return; // no identified or linked paper on this act — nothing can be matched, and nothing is guessed
         }
         UUID projectId = act.getProject().getId();
+        Map<UUID, ProjectReceipt> candidates = new LinkedHashMap<>();
+        if (!keys.isEmpty()) {
+            projectReceipts.findIdentifiedByProjectIdForUpdate(projectId).forEach(r -> candidates.put(r.getId(), r));
+        }
+        if (!linked.isEmpty()) {
+            projectReceipts.findByProjectIdAndIdInForUpdate(projectId, linked).forEach(r -> candidates.putIfAbsent(r.getId(), r));
+        }
         List<ProjectReceipt> settled = new ArrayList<>();
-        for (ProjectReceipt r : projectReceipts.findIdentifiedByProjectIdForUpdate(projectId)) {
-            if (r.getBilledOnActId() != null || !keys.contains(keyOf(r.getFiscalFn(), r.getFiscalId()))) {
+        for (ProjectReceipt r : candidates.values()) {
+            if (r.getBilledOnActId() != null || billed.stream().noneMatch(a -> ReceiptTwins.same(a, r))) {
                 continue; // already billed on an earlier act, or a different paper
             }
             r.setBilledOnActId(act.getId());

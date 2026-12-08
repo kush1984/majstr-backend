@@ -26,6 +26,17 @@ public interface ProjectReceiptRepository extends JpaRepository<ProjectReceipt, 
 
     Optional<ProjectReceipt> findByIdAndProjectId(UUID id, UUID projectId);
 
+    /** Object receipts that may be a possible twin of an act receipt (V235): priced, not billed, and
+     *  with no fiscal identity — a paper WITH a code is matched by the code, never by its sum. */
+    @Query("""
+            SELECT r FROM ProjectReceipt r
+            WHERE r.projectId = :projectId
+              AND r.billedOnActId IS NULL
+              AND r.amount > 0
+              AND (r.fiscalFn IS NULL OR TRIM(r.fiscalFn) = '' OR r.fiscalId IS NULL OR TRIM(r.fiscalId) = '')
+            """)
+    List<ProjectReceipt> findTwinCandidates(@Param("projectId") UUID projectId);
+
     /**
      * Every receipt on this object whose paper is identified by its printed fiscal code, OLDEST
      * FIRST (review item B-04). The order is the contract: it decides which of a pair is «the
@@ -61,6 +72,12 @@ public interface ProjectReceiptRepository extends JpaRepository<ProjectReceipt, 
             ORDER BY r.createdAt ASC, r.sortOrder ASC
             """)
     List<ProjectReceipt> findIdentifiedByProjectIdForUpdate(@Param("projectId") UUID projectId);
+
+    /** The object receipts an act's receipts were TAKEN from (V235), locked like the identified ones. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM ProjectReceipt r WHERE r.projectId = :projectId AND r.id IN :ids")
+    List<ProjectReceipt> findByProjectIdAndIdInForUpdate(@Param("projectId") UUID projectId,
+                                                         @Param("ids") java.util.Collection<UUID> ids);
 
     /** Does an object receipt own this {@code object_expenses} row? The BACK-LINK is the test, never
      *  {@code source = RECEIPT}: {@code ActAddendumCreator.postReceiptExpenses} posts MATERIALS

@@ -179,7 +179,8 @@ public class AdminUserService {
                 invitedCount,
                 invitedPaidCount,
                 user.getContactPhone(),
-                user.getContactPhoneAt()
+                user.getContactPhoneAt(),
+                user.isBetaPhotoMarkup()
         );
     }
 
@@ -198,6 +199,18 @@ public class AdminUserService {
         log.info("admin {} changed referral source of {} from {} to {}",
                 actor, user.getEmail(), user.getReferralSource(), value);
         user.setReferralSource(value);
+    }
+
+    /**
+     * Switch a beta on or off for one master (V233). Off hides the feature again; what he made in it
+     * stays — a markup already shown to a client keeps showing. Logged as a sensitive action.
+     */
+    @Transactional
+    public void updateBeta(UUID userId, boolean photoMarkup, String actor) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
+        log.info("admin {} set the photo-markup beta of {} to {}", actor, user.getEmail(), photoMarkup);
+        user.setBetaPhotoMarkup(photoMarkup);
     }
 
     private static Map<UUID, Long> toMap(List<OwnerCount> rows) {

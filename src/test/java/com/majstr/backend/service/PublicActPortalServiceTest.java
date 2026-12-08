@@ -47,6 +47,7 @@ import static org.mockito.Mockito.verify;
 @ExtendWith(MockitoExtension.class)
 class PublicActPortalServiceTest {
 
+    @Mock ActPhotos actPhotos;
     @Mock ProjectShareLinkRepository linkRepository;
     @Mock WorkActRepository actRepository;
     @Mock WorkActItemRepository itemRepository;

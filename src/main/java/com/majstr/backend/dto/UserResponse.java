@@ -1,5 +1,7 @@
 package com.majstr.backend.dto;
 
+import com.majstr.backend.feature.PhotoMarkupAccess;
+
 import com.majstr.backend.entity.ActNumberFormat;
 import com.majstr.backend.entity.Plan;
 import com.majstr.backend.entity.Region;
@@ -70,7 +72,9 @@ public record UserResponse(
         Region region,
         // The number he shared with the Telegram bot (V226) — for us to reach him, NEVER printed. The PWA
         // offers to copy it into {@code phone} while that is empty; only his tap does it.
-        String contactPhone
+        String contactPhone,
+        // «Розмітка на фото» is open to him — PRO/TEAM, or the admin's beta flag (V233).
+        boolean betaPhotoMarkup
 ) {
     /** {@code customTrades} is a separate explicit query, deliberately NOT a lazy collection on
      *  {@link User} — this factory is called from many places (auth, profile, billing), and riding
@@ -114,7 +118,9 @@ public record UserResponse(
                 user.getHelpRequestedAt(),
                 user.getTradesOnboardedAt(),
                 user.getRegion(),
-                user.getContactPhone()
+                user.getContactPhone(),
+                // Whether the app offers the markup: PRO/TEAM by plan, or the admin's flag.
+                PhotoMarkupAccess.allowed(user)
         );
     }
 

@@ -92,7 +92,8 @@ public final class PlanConfig {
                         Feature.PROJECT_IMPORT,
                         Feature.WORK_ACTS,
                         Feature.VOICE_NOTES,
-                        Feature.REGIONAL_PRICES
+                        Feature.REGIONAL_PRICES,
+                        Feature.PHOTO_MARKUP
                 )
         ));
 
@@ -117,7 +118,8 @@ public final class PlanConfig {
                         Feature.PROJECT_IMPORT,
                         Feature.WORK_ACTS,
                         Feature.VOICE_NOTES,
-                        Feature.REGIONAL_PRICES
+                        Feature.REGIONAL_PRICES,
+                        Feature.PHOTO_MARKUP
                 )
         ));
     }

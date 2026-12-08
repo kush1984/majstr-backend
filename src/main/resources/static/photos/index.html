@@ -205,8 +205,9 @@ cursor: pointer;
     let items = [];
     let current = -1;
 
+    // ?v= changes with a photo's markup, so a corrected figure is not served from the browser's cache.
     function fileUrl(item) {
-        return API + '/' + item.file + '/file';
+        return API + '/' + item.file + '/file' + (item.v ? '?v=' + encodeURIComponent(item.v) : '');
     }
 
     function fill(gridId, cardId, list) {

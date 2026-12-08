@@ -501,6 +501,13 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
     }
 
+    @ExceptionHandler(BetaFeatureException.class)
+    public ResponseEntity<ErrorResponse> handleBetaFeature(BetaFeatureException ex, HttpServletRequest req) {
+        ErrorResponse body = ErrorResponse.coded(ex.getStatus().value(),
+                ex.getStatus().getReasonPhrase(), msg(ex.getMessage()), req.getRequestURI(), ex.getCode());
+        return ResponseEntity.status(ex.getStatus()).body(body);
+    }
+
     @ExceptionHandler(PhotoFolderValidationException.class)
     public ResponseEntity<ErrorResponse> handlePhotoFolderValidation(PhotoFolderValidationException ex, HttpServletRequest req) {
         ErrorResponse body = ErrorResponse.coded(HttpStatus.BAD_REQUEST.value(),

@@ -119,7 +119,8 @@ TelegramStartup,TelegramController}`; `config/BotProperties` (`app.bot.*`); `AiF
 (`AI_FLOW_INBOX`, pinned to sonnet). `PublicPortalRateLimitFilter` skips `/api/public/telegram/`.
 
 **PWA (1.69.0)** — `api/{tasks,inbox}.ts` + types; `features/tasks/{useTasks,TasksSheet}` («☑️ Що треба
-зробити» in the object's ⋮, beside notes; tick / retype in the row; offline outbox entity `task`);
+зробити» in the object's ⋮, beside notes — one «Задачі й нотатки» sheet since PWA 1.99.0, see
+`docs/iteration-tasks-notes-one-sheet.md`; tick / retype in the row; offline outbox entity `task`);
 `features/inbox/{InboxPage,InboxHomeStrip,TelegramRow,useInbox}` — `/inbox` (quick add with the Web Speech mic,
 offline entity `inboxEntry`; waiting items corrected in the row: kind, object, quantity/unit, price, amount,
 category, then «Записати»), a home strip, and Profile → «Telegram-бот». The quick add and retry ride the

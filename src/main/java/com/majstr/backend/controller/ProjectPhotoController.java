@@ -28,6 +28,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -68,9 +69,11 @@ public class ProjectPhotoController {
             @RequestParam(value = "caption", required = false) String caption,
             @RequestParam(value = "estimateId", required = false) UUID estimateId,
             @RequestParam(value = "folder", required = false) String folder,
+            @RequestHeader(value = "X-Entity-Uuid", required = false) UUID entityId,
             @AuthenticationPrincipal UserPrincipal principal) throws IOException {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(photoService.upload(projectId, principal.id(), file, source, caption, estimateId, folder));
+                .body(photoService.upload(projectId, principal.id(), file, source, caption, estimateId, folder,
+                        entityId));
     }
 
     @Operation(summary = "Show / hide a photo from the client portal (MANUAL only)")

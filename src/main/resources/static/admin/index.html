@@ -472,6 +472,7 @@
                     <button class="ins-tab" data-tab="reworded">Названо інакше</button>
                     <button class="ins-tab" data-tab="unused">Не використовується</button>
                     <button class="ins-tab" data-tab="pricedrift">Ціни зрушили</button>
+                    <button class="ins-tab" data-tab="beta">🧪 Бета</button>
                     <button id="ins-reload">Оновити</button>
                 </div>
                 <p class="hint" id="ins-tabhint"></p>
@@ -1112,6 +1113,13 @@
                ${d.plan === 'FREE' ? '' : '<button class="small grant-btn" data-free="1">Зняти → FREE</button>'}
                <span class="muted" style="font-size:0.8rem">місяці додаються до чинного терміну PRO</span>
             </p>
+            <p>Бета «Розмітка на фото»:
+               <label style="display:inline-flex; gap:6px; align-items:center; cursor:pointer">
+                   <input type="checkbox" id="beta-markup" data-user="${id}" ${d.betaPhotoMarkup ? 'checked' : ''}>
+                   ${d.betaPhotoMarkup ? 'увімкнено' : 'вимкнено'}
+               </label>
+               <span class="muted" style="font-size:0.8rem">майстер побачить розмітку після оновлення застосунку; вимкнення ховає її, зроблене лишається</span>
+            </p>
             <p>Джерело:
                <input id="src-input" value="${escapeHtml(d.referralSource || 'DIRECT')}" style="max-width:150px">
                <button id="src-save" class="small" data-user="${id}">Зберегти</button>
@@ -1159,6 +1167,14 @@
             if (!resp.ok) { alert('Не вдалося оновити джерело'); return; }
             loadUserDetail(uid); // re-render with the saved value
             loadUsers();         // refresh the list column
+        });
+        document.getElementById('beta-markup').addEventListener('change', async (ev) => {
+            const uid = ev.target.dataset.user;
+            const resp = await api(`/admin/users/${uid}/beta`, {
+                method: 'PATCH', body: JSON.stringify({ photoMarkup: ev.target.checked })
+            });
+            if (!resp.ok) { alert('Не вдалося змінити бету'); ev.target.checked = !ev.target.checked; return; }
+            loadUserDetail(uid);
         });
         const delBtn = document.getElementById('user-del');
         if (delBtn) delBtn.addEventListener('click', () => deleteUser(id, d.email));
@@ -1978,8 +1994,27 @@
                 + 'у чергу повідомлення тим майстрам, чия ціна ще дорівнює старому дефолту.',
             render: renderPriceDrift,
         },
+        beta: {
+            path: '/admin/beta-feedback',
+            hint: 'Що пишуть бета-тестери кнопкою «Написати відгук» прямо з бета-екрана (зараз — «Розмітка на фото»). '
+                + 'Бету вмикаєте майстру в його картці. Новіші зверху.',
+            render: renderBetaFeedback,
+        },
     };
     let insightTab = 'new';
+
+    /** Beta notes (V233) — who wrote, when, what. Never published; for calling back. */
+    function renderBetaFeedback(rows) {
+        const FEATURE = { PHOTO_MARKUP: 'Розмітка на фото' };
+        return '<table><tr><th>Коли</th><th>Хто</th><th>Функція</th><th>Відгук</th></tr>'
+            + rows.map(r => `<tr>
+                <td style="white-space:nowrap">${fmt(r.createdAt)}</td>
+                <td><a href="#" class="beta-user" data-user="${r.userId}">${escapeHtml(r.fullName || r.email || '—')}</a>
+                    <div class="muted" style="font-size:0.8rem">${escapeHtml(r.email || '')}</div></td>
+                <td>${escapeHtml(FEATURE[r.feature] || r.feature)}</td>
+                <td style="white-space:pre-wrap">${escapeHtml(r.text)}</td>
+            </tr>`).join('') + '</table>';
+    }
 
     async function loadInsights() {
         const tab = INSIGHT_TABS[insightTab];
@@ -2087,6 +2122,12 @@
     }
 
     function wireInsightActions() {
+        // A beta note's author opens his card — the admin calls him back from there.
+        document.querySelectorAll('.beta-user').forEach(a => a.addEventListener('click', (ev) => {
+            ev.preventDefault();
+            showView('users');
+            loadUserDetail(a.dataset.user);
+        }));
         document.querySelectorAll('.ins-promote').forEach(b =>
             b.addEventListener('click', () => openPromote(JSON.parse(b.dataset.json))));
         document.querySelectorAll('.ins-dismiss').forEach(b =>

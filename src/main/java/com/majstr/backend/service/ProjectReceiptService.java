@@ -199,8 +199,7 @@ public class ProjectReceiptService {
         // off it — so this is the one answer that can tell the master «цей чек уже є» at the moment
         // he is looking at the paper. Answering `null` would hide the warning until a later refetch.
         ReceiptIdentityIndex.Twins twins = identityIndex.forProject(receipt.getProjectId(), List.of(receipt));
-        return ProjectReceiptResponse.from(receipt, twins.forObject(receipt),
-                twins.actNumber(receipt.getBilledOnActId()));
+        return respond(receipt, twins);
     }
 
     /**
@@ -215,8 +214,7 @@ public class ProjectReceiptService {
         ProjectReceipt receipt = load(projectId, receiptId);
         receipt.setVisibility(visibility);
         ReceiptIdentityIndex.Twins twins = identityIndex.forProject(receipt.getProjectId(), List.of(receipt));
-        return ProjectReceiptResponse.from(receipt, twins.forObject(receipt),
-                twins.actNumber(receipt.getBilledOnActId()));
+        return respond(receipt, twins);
     }
 
     /**
@@ -326,6 +324,12 @@ public class ProjectReceiptService {
      * already billed on a signed act is excluded from the total for the same reason the query
      * excludes it, while the ROW stays in the list saying where its money went.</p>
      */
+    private static ProjectReceiptResponse respond(ProjectReceipt r, ReceiptIdentityIndex.Twins twins) {
+        ReceiptIdentityIndex.ActLink open = twins.openActOf(r.getId());
+        return ProjectReceiptResponse.from(r, twins.forObject(r), twins.actNumber(r.getBilledOnActId()),
+                open == null ? null : open.actId(), open == null ? null : open.actNumber());
+    }
+
     private ProjectReceiptsResponse render(UUID projectId, List<ProjectReceipt> receipts) {
         ReceiptIdentityIndex.Twins twins = identityIndex.forProject(projectId, receipts);
         BigDecimal reimbursable = BigDecimal.ZERO;
@@ -341,8 +345,7 @@ public class ProjectReceiptService {
             if (r.getAmount().signum() <= 0) {
                 unpriced++;
             }
-            items.add(ProjectReceiptResponse.from(r, twins.forObject(r),
-                    twins.actNumber(r.getBilledOnActId())));
+            items.add(respond(r, twins));
         }
         return new ProjectReceiptsResponse(items, reimbursable, own, unpriced);
     }

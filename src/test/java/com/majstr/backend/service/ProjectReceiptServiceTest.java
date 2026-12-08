@@ -478,7 +478,7 @@ class ProjectReceiptServiceTest {
      *  the matching under assertion is the production one and only the loading is stubbed. */
     private void twins(List<ProjectReceipt> objectRows, List<WorkActReceipt> actRows) {
         when(identityIndex.forProject(any(), any()))
-                .thenReturn(new ReceiptIdentityIndex.Twins(objectRows, actRows, Map.of()));
+                .thenReturn(new ReceiptIdentityIndex.Twins(objectRows, actRows, Map.of(), Map.of()));
     }
 
     private void stored() throws IOException {

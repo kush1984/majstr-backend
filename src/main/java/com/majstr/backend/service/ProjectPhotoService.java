@@ -3,6 +3,7 @@ package com.majstr.backend.service;
 import com.majstr.backend.dto.EstimateResponse;
 import com.majstr.backend.dto.ProjectPhotoFolderResponse;
 import com.majstr.backend.dto.ProjectPhotoResponse;
+import com.majstr.backend.entity.PhotoMarkup;
 import com.majstr.backend.entity.PhotoSource;
 import com.majstr.backend.entity.PhotoVisibility;
 import com.majstr.backend.entity.ProjectPhoto;
@@ -14,6 +15,7 @@ import com.majstr.backend.exception.ResourceNotFoundException;
 import com.majstr.backend.feature.Feature;
 import com.majstr.backend.feature.FeatureGuard;
 import com.majstr.backend.feature.LimitService;
+import com.majstr.backend.repository.PhotoMarkupRepository;
 import com.majstr.backend.repository.ProjectPhotoFolderRepository;
 import com.majstr.backend.repository.ProjectPhotoRepository;
 import com.majstr.backend.repository.UserRepository;
@@ -34,8 +36,13 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Object photos («Фото» tab), gated by {@code Feature.PHOTO_REPORTS} (all plans today) and
@@ -60,6 +67,7 @@ public class ProjectPhotoService {
 
     private final ProjectPhotoRepository photoRepository;
     private final ProjectPhotoFolderRepository folderRepository;
+    private final PhotoMarkupRepository markupRepository;
     private final ProjectService projectService;
     private final EstimateService estimateService;
     private final UserRepository userRepository;
@@ -99,8 +107,13 @@ public class ProjectPhotoService {
     @Transactional(readOnly = true)
     public List<ProjectPhotoResponse> list(UUID projectId, UUID ownerId) {
         requirePhotos(projectId, ownerId);
-        return photoRepository.findByProjectIdOrderByCreatedAtDesc(projectId).stream()
-                .map(ProjectPhotoResponse::from)
+        List<ProjectPhoto> photos = photoRepository.findByProjectIdOrderByCreatedAtDesc(projectId);
+        // One query for the gallery's markups (V233), not one per photo.
+        Map<UUID, PhotoMarkup> markups = photos.isEmpty() ? Map.of()
+                : markupRepository.findByPhotoIdIn(photos.stream().map(ProjectPhoto::getId).toList()).stream()
+                        .collect(Collectors.toMap(PhotoMarkup::getPhotoId, Function.identity()));
+        return photos.stream()
+                .map(p -> ProjectPhotoResponse.from(p, markups.get(p.getId())))
                 .toList();
     }
 
@@ -112,7 +125,23 @@ public class ProjectPhotoService {
     public ProjectPhotoResponse upload(UUID projectId, UUID ownerId, MultipartFile file,
                                        PhotoSource source, String caption, UUID estimateId,
                                        String folder) throws IOException {
+        return upload(projectId, ownerId, file, source, caption, estimateId, folder, null);
+    }
+
+    /**
+     * As above, with the id the PHONE gave the photo ({@code X-Entity-Uuid}) — how a photo taken with no
+     * signal is queued (O6): the app knows its id before the server does, so a markup drawn on it offline
+     * can wait in the same queue behind it. A replay of a photo that already landed answers with that
+     * photo instead of storing a second one; the same id on another object is a neutral 404.
+     */
+    public ProjectPhotoResponse upload(UUID projectId, UUID ownerId, MultipartFile file,
+                                       PhotoSource source, String caption, UUID estimateId,
+                                       String folder, UUID requestedId) throws IOException {
         requirePhotos(projectId, ownerId);
+        Optional<ProjectPhotoResponse> landed = landed(projectId, requestedId);
+        if (landed.isPresent()) {
+            return landed.get();
+        }
         // Per-object cap (progress vs receipt have separate budgets); FREE < PRO. Asked here so a
         // full object does not spend an upload, and again below, where the answer can be relied on.
         limitService.requireCanAddPhoto(ownerId, projectId, source);
@@ -156,6 +185,7 @@ public class ProjectPhotoService {
             return Transactions.write(transactionManager, () -> {
                 limitService.requireCanAddPhoto(ownerId, projectId, source);
                 ProjectPhoto photo = photoRepository.save(ProjectPhoto.builder()
+                        .id(requestedId)
                         .projectId(projectId)
                         .storageKey(stored.key())
                         .source(source)
@@ -172,8 +202,22 @@ public class ProjectPhotoService {
             });
         } catch (RuntimeException e) {
             cleanup.afterCommit(stored.key());
-            throw e;
+            // Two replays of one queued photo raced; the other one landed it.
+            return landed(projectId, requestedId).orElseThrow(() -> e);
         }
+    }
+
+    /** The photo a client-chosen id already names on this object, read in its own short transaction. */
+    private Optional<ProjectPhotoResponse> landed(UUID projectId, UUID requestedId) {
+        if (requestedId == null) {
+            return Optional.empty();
+        }
+        return Transactions.read(transactionManager, () -> photoRepository.findById(requestedId).map(p -> {
+            if (!p.getProjectId().equals(projectId)) {
+                throw new ResourceNotFoundException("Photo not found: " + requestedId);
+            }
+            return withMarkup(p);
+        }));
     }
 
     /**
@@ -199,7 +243,7 @@ public class ProjectPhotoService {
         requirePhotosWritable(projectId, ownerId);
         ProjectPhoto photo = loadPhoto(projectId, photoId);
         photo.setFolder(canonicalFolder(projectId, normalizeFolder(folder)));
-        return ProjectPhotoResponse.from(photo);
+        return withMarkup(photo);
     }
 
     /** The object's CUSTOM folders (persisted so empty ones survive); the two defaults —
@@ -326,16 +370,21 @@ public class ProjectPhotoService {
         requirePhotos(projectId, ownerId);
         ProjectPhoto photo = loadPhoto(projectId, photoId);
         photo.setVisibility(visibility);
-        return ProjectPhotoResponse.from(photo);
+        return withMarkup(photo);
     }
 
     @Transactional
     public void delete(UUID projectId, UUID photoId, UUID ownerId) {
         requirePhotosWritable(projectId, ownerId);
         ProjectPhoto photo = loadPhoto(projectId, photoId);
+        // Its markup goes with it by the FK cascade; the composite file is read BEFORE that (V233).
+        String composite = markupRepository.findByPhotoId(photo.getId()).map(PhotoMarkup::getCompositeKey).orElse(null);
         photoRepository.delete(photo);
         // The file goes AFTER the row, never before it (B-25).
         cleanup.afterCommit(photo.getStorageKey());
+        if (composite != null) {
+            cleanup.afterCommit(composite);
+        }
     }
 
     /** Read a photo for the authenticated owner (any visibility). */
@@ -351,6 +400,9 @@ public class ProjectPhotoService {
      * Read a SHARED photo of a project for the public portal. The caller (portal) has already
      * validated the share token maps to this project; here we only serve photos that are
      * actually SHARED (never a private / receipt photo). Missing / private → 404.
+     * <p>A photo with a markup (V233) is served as its COMPOSITE — the picture the master drew on is
+     * what he shows; the original stays his. One door for every client surface: the portal, the
+     * single-estimate page, the economy page, the previews and the photos link all read through here.</p>
      */
     public PhotoFile readSharedFile(UUID projectId, UUID photoId) throws IOException {
         String key = Transactions.read(transactionManager, () -> {
@@ -358,7 +410,7 @@ public class ProjectPhotoService {
             if (photo.getVisibility() != PhotoVisibility.SHARED) {
                 throw new ResourceNotFoundException("Photo not found");
             }
-            return photo.getStorageKey();
+            return clientKey(photo);
         });
         return open(storage, key, "Photo file not found");
     }
@@ -390,7 +442,32 @@ public class ProjectPhotoService {
                 .toList();
     }
 
+    /** The file a client is given for this photo: its markup's composite when there is one (V233). */
+    public String clientKey(ProjectPhoto photo) {
+        return markupRepository.findByPhotoId(photo.getId())
+                .map(PhotoMarkup::getCompositeKey)
+                .orElse(photo.getStorageKey());
+    }
+
+    /**
+     * A cache-bust stamp per photo for the client's doors: when its markup was last written, in epoch
+     * millis; a photo without markup has none. The public photo door is cached for 10 minutes, so the
+     * client's URL has to change with the markup, or a corrected figure reaches him 10 minutes late.
+     */
+    @Transactional(readOnly = true)
+    public Map<UUID, Long> markupStamps(Collection<ProjectPhoto> photos) {
+        if (photos.isEmpty()) {
+            return Map.of();
+        }
+        return markupRepository.findByPhotoIdIn(photos.stream().map(ProjectPhoto::getId).toList()).stream()
+                .collect(Collectors.toMap(PhotoMarkup::getPhotoId, m -> m.getUpdatedAt().toEpochMilli()));
+    }
+
     // ---- helpers --------------------------------------------------------------
+
+    private ProjectPhotoResponse withMarkup(ProjectPhoto photo) {
+        return ProjectPhotoResponse.from(photo, markupRepository.findByPhotoId(photo.getId()).orElse(null));
+    }
 
     private void requirePhotos(UUID projectId, UUID ownerId) {
         featureGuard.requireFeature(loadUser(ownerId), Feature.PHOTO_REPORTS);

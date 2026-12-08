@@ -52,7 +52,7 @@ class ReceiptIdentityIndexTest {
         // A hand-written товарний чек has no printed identity, and that gap is real: it is better
         // than guessing from a label and an amount that two different papers are one.
         ProjectReceipt plain = objectReceipt("Без QR", null, "10:00");
-        var twins = new ReceiptIdentityIndex.Twins(List.of(plain), List.of(), Map.of());
+        var twins = new ReceiptIdentityIndex.Twins(List.of(plain), List.of(), Map.of(), Map.of());
 
         assertThat(twins.forObject(plain)).isNull();
     }
@@ -61,7 +61,7 @@ class ReceiptIdentityIndexTest {
     void theWarningLandsOnThePaperFiledSecond() {
         ProjectReceipt first = objectReceipt("Епіцентр", "77", "10:00");
         ProjectReceipt second = objectReceipt("Епіцентр (копія)", "77", "10:05");
-        var twins = new ReceiptIdentityIndex.Twins(List.of(first, second), List.of(), Map.of());
+        var twins = new ReceiptIdentityIndex.Twins(List.of(first, second), List.of(), Map.of(), Map.of());
 
         assertThat(twins.forObject(first)).as("the original carries no warning").isNull();
         assertThat(twins.forObject(second))
@@ -73,7 +73,7 @@ class ReceiptIdentityIndexTest {
     void anObjectReceiptPointsAtItsTwinOnAnAct() {
         ProjectReceipt atTheTill = objectReceipt("Епіцентр", "77", "10:00");
         WorkActReceipt onTheAct = actReceipt("Цвяхи", "77", "7", "09:00");
-        var twins = new ReceiptIdentityIndex.Twins(List.of(atTheTill), List.of(onTheAct), Map.of());
+        var twins = new ReceiptIdentityIndex.Twins(List.of(atTheTill), List.of(onTheAct), Map.of(), Map.of());
 
         assertThat(twins.forObject(atTheTill))
                 .isEqualTo(ReceiptDuplicateRef.act(onTheAct.getId(), "Цвяхи", "7"));
@@ -91,7 +91,7 @@ class ReceiptIdentityIndexTest {
         ProjectReceipt first = objectReceipt("Епіцентр", "77", "10:00");
         ProjectReceipt second = objectReceipt("Епіцентр (копія)", "77", "10:05");
         WorkActReceipt older = actReceipt("Цвяхи", "77", "7", "08:00");
-        var twins = new ReceiptIdentityIndex.Twins(List.of(first, second), List.of(older), Map.of());
+        var twins = new ReceiptIdentityIndex.Twins(List.of(first, second), List.of(older), Map.of(), Map.of());
 
         assertThat(twins.forObject(second).kind()).isEqualTo(ReceiptKind.OBJECT);
         assertThat(twins.forObject(second).id()).isEqualTo(first.getId());
@@ -113,7 +113,7 @@ class ReceiptIdentityIndexTest {
         WorkActReceipt onTheAct = actReceipt("Цвяхи", "77", "7", "09:00");
         onTheAct.setFiscalFn("");
         onTheAct.setFiscalId("");
-        var twins = new ReceiptIdentityIndex.Twins(List.of(first, second), List.of(onTheAct), Map.of());
+        var twins = new ReceiptIdentityIndex.Twins(List.of(first, second), List.of(onTheAct), Map.of(), Map.of());
 
         assertThat(twins.forObject(second)).isNull();
         assertThat(twins.forAct(onTheAct)).isNull();
@@ -123,7 +123,7 @@ class ReceiptIdentityIndexTest {
     void adifferentPaperIsNotATwin() {
         ProjectReceipt one = objectReceipt("Епіцентр", "77", "10:00");
         ProjectReceipt other = objectReceipt("Нова Лінія", "88", "10:05");
-        var twins = new ReceiptIdentityIndex.Twins(List.of(one, other), List.of(), Map.of());
+        var twins = new ReceiptIdentityIndex.Twins(List.of(one, other), List.of(), Map.of(), Map.of());
 
         assertThat(twins.forObject(other)).isNull();
     }

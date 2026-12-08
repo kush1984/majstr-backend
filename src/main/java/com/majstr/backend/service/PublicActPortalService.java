@@ -73,6 +73,7 @@ public class PublicActPortalService {
     private final ActReceiptDuplicateGuard receiptDuplicateGuard;
     private final ActLineBinder lineBinder;
     private final WorkActReceiptService receiptService;
+    private final ActPhotos actPhotos;
     private final MasterNotifier masterNotifier;
     private final MessageSource messages;
     private final PlatformTransactionManager transactionManager;
@@ -156,7 +157,7 @@ public class PublicActPortalService {
         List<WorkActReceipt> receipts = receiptRepository.findByWorkActIdNewestFirst(act.getId());
         signedCopy.freezeAndSend(act, items, receipts);
         notifyContractor(act, items);
-        return toView(act, items, receipts, estimateNames(items));
+        return toView(act, items, receipts, estimateNames(items), actPhotos.of(act));
     }
 
     @Transactional
@@ -201,7 +202,7 @@ public class PublicActPortalService {
                 .map(WorkActPdfService.ReceiptRow::from).toList();
         return new WorkActPdfService.PdfJob(model(act, items, receipts, act.getDocHash(),
                 cumulativeCalculator.forDownload(act, items, receiptRepository.sumByWorkActId(act.getId())))
-                .loaded(), null);
+                .withPhotos(actPhotos.rows(act.getId())).loaded(), null);
     }
 
     /** The photo of one receipt, for the portal's «Чеки та рахунки» block. Same defense-in-depth as
@@ -209,6 +210,17 @@ public class PublicActPortalService {
     public ProjectPhotoService.PhotoFile receiptFile(String token, UUID receiptId) throws IOException {
         UUID actId = Transactions.read(transactionManager, () -> resolveShareableAct(token).getId());
         return receiptService.readPublicFile(actId, receiptId);
+    }
+
+    /** A photo the master put with the act (V234) — the signed copy, or the live picture of an unsigned
+     *  act. Only a photo of THIS act's list is served; the act must be SENT/SIGNED like every read. */
+    public ProjectPhotoService.PhotoFile photoFile(String token, UUID photoId) throws IOException {
+        ActPhotos.Photo photo = Transactions.read(transactionManager, () -> actPhotos.of(resolveShareableAct(token))
+                .stream()
+                .filter(p -> p.photoId().equals(photoId))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Photo not found")));
+        return actPhotos.open(photo);
     }
 
     // ---- token resolution -------------------------------------------------
@@ -248,14 +260,15 @@ public class PublicActPortalService {
         Optional<SignedDocumentService.FrozenAct> frozen = signedDocuments.act(act);
         if (frozen.isPresent()) {
             SignedDocumentService.FrozenAct f = frozen.get();
-            return toView(f.act(), f.items(), f.receipts(), f.estimateNames());
+            return toView(f.act(), f.items(), f.receipts(), f.estimateNames(), ActPhotos.frozen(f));
         }
         List<WorkActItem> items = itemRepository.findByWorkActIdOrderBySortOrderAscIdAsc(act.getId());
-        return toView(act, items, receiptRepository.findByWorkActIdNewestFirst(act.getId()), estimateNames(items));
+        return toView(act, items, receiptRepository.findByWorkActIdNewestFirst(act.getId()), estimateNames(items),
+                actPhotos.live(act.getId()));
     }
 
     private PublicActView toView(WorkAct act, List<WorkActItem> items, List<WorkActReceipt> receipts,
-                                 Map<UUID, String> names) {
+                                 Map<UUID, String> names, List<ActPhotos.Photo> photos) {
         BigDecimal total = BigDecimal.ZERO.setScale(MONEY_SCALE, ROUNDING);
         List<PublicActView.Item> itemViews = new ArrayList<>(items.size());
         for (WorkActItem it : items) {
@@ -291,7 +304,9 @@ public class PublicActPortalService {
                 itemViews, receiptViews, total, receiptsTotal, act.getAdvanceOffset(), payable,
                 HryvniaInWords.format(payable),
                 act.getSignedAt(), act.getSignerName(), act.getVersion(), project.isSample(),
-                PayoutDetails.of(owner, project));
+                PayoutDetails.of(owner, project),
+                photos.stream().map(p -> new PublicActView.Photo(p.photoId(), p.caption(), p.hiddenWorks(), p.stamp()))
+                        .toList());
     }
 
     private Map<UUID, String> estimateNames(List<WorkActItem> items) {

@@ -14,6 +14,7 @@ import com.majstr.backend.exception.ResourceNotFoundException;
 import com.majstr.backend.feature.Limit;
 import com.majstr.backend.feature.LimitService;
 import com.majstr.backend.feature.ObjectWriteGuard;
+import com.majstr.backend.repository.PhotoMarkupRepository;
 import com.majstr.backend.repository.SignedDocumentRepository;
 import com.majstr.backend.repository.ProjectMessageRepository;
 import com.majstr.backend.repository.EstimateRepository;
@@ -61,6 +62,7 @@ public class ProjectService {
     private final ProjectDeleteGuard deleteGuard;
     private final StorageCleanup cleanup;
     private final SignedDocumentRepository signedDocumentRepository;
+    private final PhotoMarkupRepository photoMarkupRepository;
     private final ShoppingListRepository shoppingListRepository;
     /** Bulk queries only, like {@link ShoppingListRepository#updateArchivedAt}: this service must
      *  not depend on {@code ShoppingListService}, which depends on it back. */
@@ -244,7 +246,9 @@ public class ProjectService {
                         messageFileRepository.findStorageKeysByProjectId(id).stream(),
                         // A signature's stored PDF and logo copy (B-76): an object holding a live
                         // signature is never deleted, but a REOPENED estimate keeps its snapshots.
-                        signedDocumentRepository.findStorageKeysByProjectId(id).stream())
+                        signedDocumentRepository.findStorageKeysByProjectId(id).stream(),
+                        // A photo's markup composite (V233) — its row cascades with the photo.
+                        photoMarkupRepository.findCompositeKeysByProjectId(id).stream())
                 .flatMap(s -> s)
                 .filter(k -> k != null && !k.isBlank())
                 .toList();

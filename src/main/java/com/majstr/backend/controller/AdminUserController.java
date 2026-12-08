@@ -5,6 +5,7 @@ import com.majstr.backend.dto.AdminUserDetail;
 import com.majstr.backend.dto.AdminUserSummary;
 import com.majstr.backend.dto.PageResponse;
 import com.majstr.backend.dto.PlanUpdateRequest;
+import com.majstr.backend.dto.AdminBetaRequest;
 import com.majstr.backend.dto.ReferralSourceUpdateRequest;
 import com.majstr.backend.entity.Plan;
 import com.majstr.backend.security.UserPrincipal;
@@ -98,6 +99,15 @@ public class AdminUserController {
                                                 @Valid @RequestBody ReferralSourceUpdateRequest req,
                                                 @AuthenticationPrincipal UserPrincipal principal) {
         adminUserService.updateReferralSource(id, req.source(), principal.email());
+        return adminUserService.detail(id);
+    }
+
+    @Operation(summary = "Switch a beta feature on or off for one master (V233)")
+    @PatchMapping("/{id}/beta")
+    public AdminUserDetail changeBeta(@PathVariable UUID id,
+                                      @Valid @RequestBody AdminBetaRequest req,
+                                      @AuthenticationPrincipal UserPrincipal principal) {
+        adminUserService.updateBeta(id, req.photoMarkup(), principal.email());
         return adminUserService.detail(id);
     }
 

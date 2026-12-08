@@ -60,6 +60,7 @@ class ProjectPhotoServiceTest {
     @Mock private LimitService limitService;
     @Mock private StorageService storage;
     @Mock private StorageCleanup cleanup;
+    @Mock private com.majstr.backend.repository.PhotoMarkupRepository markupRepository;
     @Mock private org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     private ProjectPhotoService service;
@@ -74,7 +75,7 @@ class ProjectPhotoServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ProjectPhotoService(photoRepository, folderRepository, projectService,
+        service = new ProjectPhotoService(photoRepository, folderRepository, markupRepository, projectService,
                 estimateService, userRepository, featureGuard, limitService, storage, cleanup, transactionManager);
     }
 

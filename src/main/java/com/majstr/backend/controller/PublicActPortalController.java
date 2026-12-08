@@ -89,6 +89,18 @@ public class PublicActPortalController {
                 .body(body);
     }
 
+    @Operation(summary = "Stream a photo the master put with the act (public, token-scoped, V234)")
+    @GetMapping("/{token}/photos/{photoId}/file")
+    public ResponseEntity<Resource> photoFile(@PathVariable String token,
+                                            @PathVariable UUID photoId) throws IOException {
+        PhotoFile f = service.photoFile(token, photoId);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(f.contentType()))
+                .cacheControl(CacheControl.maxAge(Duration.ofMinutes(10)).cachePrivate())
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline")
+                .body(new InputStreamResource(f.content()));
+    }
+
     @Operation(summary = "Stream a receipt photo attached to the act (public, token-scoped)")
     @GetMapping("/{token}/receipts/{receiptId}/file")
     public ResponseEntity<Resource> receiptFile(@PathVariable String token,

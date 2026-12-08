@@ -95,6 +95,22 @@ class SignedSnapshotTest {
                         new BigDecimal("1450.00"), null, 0)),
                 List.of(),
                 names,
+                null,
                 null);
+    }
+
+    @Test
+    void anActWithoutPhotos_writesNoPhotosKey_soEveryOlderSnapshotKeepsItsText() {
+        String none = SignedSnapshot.canonical(doc(Map.of()));
+        assertThat(none).doesNotContain("\"photos\"");
+        assertThat(SignedSnapshot.read(none, SignedSnapshot.ActDoc.class).photosOrEmpty()).isEmpty();
+
+        SignedSnapshot.ActDoc base = doc(Map.of());
+        SignedSnapshot.ActDoc withPhoto = new SignedSnapshot.ActDoc(base.schema(), base.contractor(), base.project(),
+                base.client(), base.act(), base.signer(), base.lines(), base.receipts(), base.estimateNames(),
+                base.cumulative(), List.of(new SignedSnapshot.ActPhoto(A, "Труби", true, "signed-photos/x.jpg", "ab")));
+        String text = SignedSnapshot.canonical(withPhoto);
+        assertThat(text).contains("\"photos\":[{\"caption\":\"Труби\",\"hiddenWorks\":true");
+        assertThat(SignedSnapshot.canonical(SignedSnapshot.read(text, SignedSnapshot.ActDoc.class))).isEqualTo(text);
     }
 }

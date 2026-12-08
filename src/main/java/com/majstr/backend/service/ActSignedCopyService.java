@@ -44,6 +44,7 @@ class ActSignedCopyService {
     private final EmailService emailService;
     private final AfterCommit afterCommit;
     private final SignedDocumentService signedDocuments;
+    private final ActPhotos actPhotos;
 
     /**
      * Must be called AFTER the signer fields are set — they are part of what the hash certifies.
@@ -66,7 +67,8 @@ class ActSignedCopyService {
         // «ДОВІДКОВО» as of this signature (B-94) is part of what is frozen: it used to be left out
         // of the hash only because the hash was taken over a live render.
         SignedDocumentService.Frozen frozen = signedDocuments.freezeAct(act, items, receipts,
-                estimateNames(items), cumulativeCalculator.forDownload(act, items, receiptsTotal(rows)));
+                estimateNames(items), cumulativeCalculator.forDownload(act, items, receiptsTotal(rows)),
+                actPhotos.sources(act.getId()));
         if (!hasClientEmail(act)) {
             return false;
         }

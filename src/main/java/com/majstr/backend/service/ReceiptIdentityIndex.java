@@ -5,6 +5,7 @@ import com.majstr.backend.dto.ReceiptDuplicateRef;
 import com.majstr.backend.entity.ProjectReceipt;
 import com.majstr.backend.entity.WorkAct;
 import com.majstr.backend.entity.WorkActReceipt;
+import com.majstr.backend.entity.WorkActStatus;
 import com.majstr.backend.repository.ProjectReceiptRepository;
 import com.majstr.backend.repository.WorkActReceiptRepository;
 import com.majstr.backend.repository.WorkActRepository;
@@ -75,12 +76,34 @@ class ReceiptIdentityIndex {
                 numbers.put(a.getId(), a.getNumber());
             }
         }
-        return new Twins(objectRows, actRows, numbers);
+        Map<UUID, ActLink> links = new HashMap<>();
+        for (Object[] row : actReceipts.findLinksByProjectId(projectId)) {
+            links.putIfAbsent((UUID) row[0], new ActLink((UUID) row[1], (String) row[2], (WorkActStatus) row[3]));
+        }
+        return new Twins(objectRows, actRows, numbers, links);
+    }
+
+    /** The act an object receipt was TAKEN into (V235), and where that act stands. */
+    record ActLink(UUID actId, String actNumber, WorkActStatus status) {
+        boolean open() {
+            return status != WorkActStatus.SIGNED;
+        }
     }
 
     /** A project's identified papers, already loaded — every lookup below is pure map work. */
     record Twins(List<ProjectReceipt> objectRows, List<WorkActReceipt> actRows,
-                 Map<UUID, String> actNumbers) {
+                 Map<UUID, String> actNumbers, Map<UUID, ActLink> links) {
+
+        /** The not-yet-signed act this object receipt was taken into, or null («В акті № N, ще не підписаний»). */
+        ActLink openActOf(UUID objectReceiptId) {
+            ActLink link = links.get(objectReceiptId);
+            return link != null && link.open() ? link : null;
+        }
+
+        /** Taken into an act that still bills it (any status but REJECTED) — not takeable again. */
+        boolean taken(UUID objectReceiptId) {
+            return links.containsKey(objectReceiptId);
+        }
 
         /** Where the twin of an OBJECT receipt is, or null — the ordinary answer. */
         ReceiptDuplicateRef forObject(ProjectReceipt receipt) {
@@ -97,6 +120,9 @@ class ReceiptIdentityIndex {
                 }
             }
             for (WorkActReceipt other : actRows) {
+                if (ReceiptTwins.linked(other, receipt)) {
+                    continue; // he took it into the act himself (V235): a known twin, not a warning
+                }
                 if (key.equals(keyOf(other.getFiscalFn(), other.getFiscalId()))) {
                     return ReceiptDuplicateRef.act(other.getId(), other.getLabel(),
                             other.getWorkAct().getNumber());
@@ -121,6 +147,9 @@ class ReceiptIdentityIndex {
                 }
             }
             for (ProjectReceipt other : objectRows) {
+                if (ReceiptTwins.linked(receipt, other)) {
+                    continue; // taken from this very object receipt (V235)
+                }
                 if (key.equals(keyOf(other.getFiscalFn(), other.getFiscalId()))) {
                     return ReceiptDuplicateRef.object(other.getId(), other.getLabel());
                 }

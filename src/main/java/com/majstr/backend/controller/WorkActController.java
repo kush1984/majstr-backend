@@ -6,7 +6,11 @@ import com.majstr.backend.dto.ActShareStateResponse;
 import com.majstr.backend.dto.FiscalQrRequest;
 import com.majstr.backend.dto.WorkActCreateRequest;
 import com.majstr.backend.dto.WorkActItemsRequest;
+import com.majstr.backend.dto.WorkActPhotoResponse;
+import com.majstr.backend.dto.WorkActPhotosRequest;
+import com.majstr.backend.dto.WorkActReceiptFromObjectRequest;
 import com.majstr.backend.dto.WorkActReceiptRequest;
+import com.majstr.backend.dto.WorkActReceiptTwinRequest;
 import com.majstr.backend.dto.WorkActReceiptResponse;
 import com.majstr.backend.dto.WorkActResponse;
 import com.majstr.backend.dto.WorkActSignOfflineRequest;
@@ -19,6 +23,7 @@ import com.majstr.backend.service.ProjectPortalService;
 import com.majstr.backend.service.QrScanRateLimiter;
 import com.majstr.backend.service.ReceiptScanRateLimiter;
 import com.majstr.backend.service.ProjectPhotoService.PhotoFile;
+import com.majstr.backend.service.WorkActPhotoService;
 import com.majstr.backend.service.WorkActReceiptService;
 import com.majstr.backend.service.WorkActService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -64,6 +69,7 @@ public class WorkActController {
     private final WorkActService workActService;
     private final ProjectPortalService portalService;
     private final WorkActReceiptService receiptService;
+    private final WorkActPhotoService photoService;
     private final ReceiptScanRateLimiter receiptScanRateLimiter;
     private final AiAccess aiAccess;
     private final QrScanRateLimiter qrScanRateLimiter;
@@ -269,12 +275,65 @@ public class WorkActController {
         return ResponseEntity.noContent().build();
     }
 
+    @Operation(summary = "Take one of the object's receipts into the act («Взяти з чеків обʼєкта», V235)",
+            description = "A copy by value with its own copy of the photo, linked by id so the same paper "
+                    + "is one paper at the signature even without a QR. 409 WORK_ACT_RECEIPT_ALREADY_TAKEN "
+                    + "when it is billed or already in an act. X-Entity-Uuid makes it idempotent.")
+    @PostMapping("/api/acts/{id}/receipts/from-object")
+    public ResponseEntity<WorkActReceiptResponse> addReceiptFromObject(
+            @PathVariable UUID id,
+            @RequestHeader(value = "X-Entity-Uuid", required = false) UUID entityId,
+            @Valid @RequestBody WorkActReceiptFromObjectRequest req,
+            @AuthenticationPrincipal UserPrincipal principal) throws IOException {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(receiptService.addFromObject(id, principal.id(), entityId, req.projectReceiptId()));
+    }
+
+    @Operation(summary = "Answer «це той самий чек?»: link to an object receipt, or null = «Ні, інший»")
+    @PutMapping("/api/acts/{id}/receipts/{receiptId}/twin")
+    public WorkActReceiptResponse answerReceiptTwin(@PathVariable UUID id,
+                                                    @PathVariable UUID receiptId,
+                                                    @Valid @RequestBody WorkActReceiptTwinRequest req,
+                                                    @AuthenticationPrincipal UserPrincipal principal) {
+        return receiptService.answerTwin(id, receiptId, principal.id(), req);
+    }
+
     @Operation(summary = "Stream a receipt photo (authenticated owner)")
     @GetMapping("/api/acts/{id}/receipts/{receiptId}/file")
     public ResponseEntity<Resource> receiptFile(@PathVariable UUID id,
                                               @PathVariable UUID receiptId,
                                               @AuthenticationPrincipal UserPrincipal principal) throws IOException {
         PhotoFile f = receiptService.readOwnedFile(id, receiptId, principal.id());
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(f.contentType()))
+                .cacheControl(CacheControl.maxAge(Duration.ofMinutes(10)).cachePrivate())
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline")
+                .body(new InputStreamResource(f.content()));
+    }
+
+    // ---- «Фото до акта» (V234) --------------------------------------------
+
+    @Operation(summary = "The photos that go with the act (a signed act: the copies its signature kept)")
+    @GetMapping("/api/acts/{id}/photos")
+    public List<WorkActPhotoResponse> photos(@PathVariable UUID id,
+                                             @AuthenticationPrincipal UserPrincipal principal) {
+        return photoService.list(id, principal.id());
+    }
+
+    @Operation(summary = "Replace the act's photos (object photos, in order; 409 WORK_ACT_SIGNED once signed)")
+    @PutMapping("/api/acts/{id}/photos")
+    public List<WorkActPhotoResponse> replacePhotos(@PathVariable UUID id,
+                                                    @Valid @RequestBody WorkActPhotosRequest req,
+                                                    @AuthenticationPrincipal UserPrincipal principal) {
+        return photoService.replace(id, req, principal.id());
+    }
+
+    @Operation(summary = "Stream one of the act's photos (authenticated owner)")
+    @GetMapping("/api/acts/{id}/photos/{photoId}/file")
+    public ResponseEntity<Resource> photoFile(@PathVariable UUID id,
+                                            @PathVariable UUID photoId,
+                                            @AuthenticationPrincipal UserPrincipal principal) throws IOException {
+        PhotoFile f = photoService.readOwnedFile(id, photoId, principal.id());
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(f.contentType()))
                 .cacheControl(CacheControl.maxAge(Duration.ofMinutes(10)).cachePrivate())

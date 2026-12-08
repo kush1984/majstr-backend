@@ -86,6 +86,7 @@ public class WorkActPdfService {
             addStatements(document, model);
             addSignatures(document, model);
             addDocHashFooter(document, model);
+            addActPhotos(document, model);
             addReceiptPhotos(document, model);
         } finally {
             document.close();
@@ -403,6 +404,56 @@ public class WorkActPdfService {
     }
 
     /**
+     * «Фото до акта» (V234) on their own page(s) after the signatures — the photos the master put with
+     * the act, the «Приховані роботи» ones first as he ordered them. Not behind the receipt-photo toggle:
+     * he picked each of these for the client. A photo that cannot be read is logged and skipped.
+     */
+    private void addActPhotos(Document doc, PdfModel model) throws DocumentException {
+        if (model.photos().isEmpty()) {
+            return;
+        }
+        doc.newPage();
+        Paragraph heading = new Paragraph("ДОДАТОК: ФОТО ДО АКТА", fonts.bold(12));
+        heading.setSpacingAfter(8);
+        doc.add(heading);
+        int n = 0;
+        long embedded = 0;
+        for (PhotoRow p : model.photos()) {
+            n++;
+            try (InputStream stream = storage.open(p.storageKey()).orElse(null)) {
+                if (stream == null) {
+                    continue;
+                }
+                byte[] bytes = stream.readAllBytes();
+                embedded += bytes.length;
+                if (embedded > MAX_PHOTO_APPENDIX_BYTES) {
+                    Paragraph note = new Paragraph("Решта фото (" + (model.photos().size() - n + 1)
+                            + ") не увійшла до цього файлу — вони є на сторінці акта.", fonts.regular(9));
+                    note.setSpacingBefore(6);
+                    doc.add(note);
+                    return;
+                }
+                if (ImageBounds.exceeded(bytes)) {
+                    log.warn("Skipping act photo {}: its dimensions are too large", p.storageKey());
+                    continue;
+                }
+                Image image = Image.getInstance(bytes);
+                image.scaleToFit(500, 620);
+                image.setAlignment(Element.ALIGN_CENTER);
+                String text = n + "." + (p.hiddenWorks() ? " Приховані роботи" : "")
+                        + (notBlank(p.caption()) ? (p.hiddenWorks() ? " — " : " ") + p.caption().trim() : "");
+                Paragraph caption = new Paragraph(text, fonts.regular(9));
+                caption.setSpacingBefore(6);
+                caption.setSpacingAfter(2);
+                doc.add(caption);
+                doc.add(image);
+            } catch (Exception e) {
+                log.warn("Could not embed act photo {}: {}", p.storageKey(), e.getMessage());
+            }
+        }
+    }
+
+    /**
      * The receipt photos as an appendix on their own page(s) at the end — proof of what was bought,
      * unreadable if embedded mid-table (same choice as the estimate PDF's «ЧЕКИ» appendix). A
      * receipt with no photo is simply skipped, and a corrupt image is logged, never fatal.
@@ -695,12 +746,26 @@ public class WorkActPdfService {
             Map<UUID, String> estimateNames,
             String docHash,
             CumulativeReference cumulative,
-            Boolean branded
+            Boolean branded,
+            List<PhotoRow> photos
     ) {
         public PdfModel(User contractor, Project project, Client client, WorkAct act,
                         List<WorkActItem> items, List<ReceiptRow> receipts,
                         Map<UUID, String> estimateNames, String docHash, CumulativeReference cumulative) {
-            this(contractor, project, client, act, items, receipts, estimateNames, docHash, cumulative, null);
+            this(contractor, project, client, act, items, receipts, estimateNames, docHash, cumulative, null, null);
+        }
+
+        public PdfModel(User contractor, Project project, Client client, WorkAct act,
+                        List<WorkActItem> items, List<ReceiptRow> receipts,
+                        Map<UUID, String> estimateNames, String docHash, CumulativeReference cumulative,
+                        Boolean branded) {
+            this(contractor, project, client, act, items, receipts, estimateNames, docHash, cumulative, branded, null);
+        }
+
+        /** The same model with the photos the master put with the act (V234). */
+        public PdfModel withPhotos(List<PhotoRow> rows) {
+            return new PdfModel(contractor, project, client, act, items, receipts, estimateNames, docHash,
+                    cumulative, branded, rows);
         }
 
         /** Loads what the render reads, so it can run after the session has closed. */
@@ -717,6 +782,7 @@ public class WorkActPdfService {
             // trailing markup rate here rather than at each of the three call sites (review B-74).
             estimateNames = estimateNames == null ? Map.of() : clientSafe(estimateNames);
             receipts = receipts == null ? List.of() : receipts;
+            photos = photos == null ? List.of() : photos;
         }
 
         private static Map<UUID, String> clientSafe(Map<UUID, String> names) {
@@ -751,6 +817,10 @@ public class WorkActPdfService {
             return amount.subtract(returnedOrZero());
         }
     }
+
+    /** One «Фото до акта» picture (V234): the file the client is shown — a live act's composite or
+     *  original, a signed act's own copy. */
+    public record PhotoRow(String caption, String storageKey, boolean hiddenWorks) {}
 
     /** The two figures behind the «ДОВІДКОВО» block: how much work is accepted by SIGNED acts across
      *  the whole object («виконано з початку робіт») and the object's contracted total («загалом за

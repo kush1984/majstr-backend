@@ -53,6 +53,7 @@ class WorkActReceiptGuardsTest {
     @Mock private WorkActReceiptCreator creator;
     @Mock private StorageCleanup cleanup;
     @Mock private ActAdvanceGuard advanceGuard;
+    @Mock private PossibleTwins possibleTwins;
 
     @InjectMocks private WorkActReceiptService service;
 
@@ -121,7 +122,7 @@ class WorkActReceiptGuardsTest {
         when(actService.loadOwnedForUpdate(ACT, OWNER)).thenReturn(act);
         when(receiptRepository.findByIdAndWorkActId(RECEIPT, ACT)).thenReturn(Optional.of(receipt));
         when(identityIndex.forProject(PROJECT, List.of()))
-                .thenReturn(new ReceiptIdentityIndex.Twins(List.of(), List.of(), Map.of()));
+                .thenReturn(new ReceiptIdentityIndex.Twins(List.of(), List.of(), Map.of(), Map.of()));
         return receipt;
     }
 

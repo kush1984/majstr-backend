@@ -1133,11 +1133,13 @@
     // through the same share token — no public/guessable URL.
     function renderPhotos(photos, title = 'Фото об’єкта') {
         if (!photos || !photos.length) return '';
+        // ?v= changes with the photo's markup, so a corrected figure is not served from the browser's cache.
+        const fileOf = p => `${apiBase}/photos/${encodeURIComponent(p.id)}/file${p.v ? `?v=${encodeURIComponent(p.v)}` : ''}`;
         const tiles = photos.map(p => `
             <figure class="photo">
-                <a href="${apiBase}/photos/${encodeURIComponent(p.id)}/file" target="_blank" rel="noopener">
+                <a href="${fileOf(p)}" target="_blank" rel="noopener">
                     <img loading="lazy" alt="${escapeHtml(p.caption || 'Фото об’єкта')}"
-                         src="${apiBase}/photos/${encodeURIComponent(p.id)}/file">
+                         src="${fileOf(p)}">
                 </a>
                 ${p.caption ? `<figcaption>${escapeHtml(p.caption)}</figcaption>` : ''}
             </figure>
@@ -1966,6 +1968,22 @@
                     <span>Разом за чеками</span><span>${money(a.receiptsTotal)}</span>
                 </div>
             </div>` : '';
+        // «Фото до акта» (V234): what the master put with the act — the «Приховані роботи» ones first, as
+        // he ordered them — above the signature, so the client accepts the work together with them.
+        // ?v= changes with the picture, so an edited markup is not served from the browser's cache.
+        const actPhotos = a.photos || [];
+        const actPhotoUrl = p => `${apiBase}/photos/${encodeURIComponent(p.photoId)}/file${p.v ? `?v=${encodeURIComponent(p.v)}` : ''}`;
+        const photosBlock = actPhotos.length ? `
+            <section class="card"><h3 style="margin:0 0 8px">Фото до акта</h3><div class="photos">
+                ${actPhotos.map(p => `
+                    <figure class="photo">
+                        <a href="${actPhotoUrl(p)}" target="_blank" rel="noopener">
+                            <img loading="lazy" alt="${escapeHtml(p.caption || (p.hiddenWorks ? 'Приховані роботи' : 'Фото до акта'))}"
+                                 src="${actPhotoUrl(p)}">
+                        </a>
+                        ${p.hiddenWorks || p.caption ? `<figcaption>${p.hiddenWorks ? '🔒 Приховані роботи' : ''}${p.hiddenWorks && p.caption ? ' · ' : ''}${escapeHtml(p.caption || '')}</figcaption>` : ''}
+                    </figure>`).join('')}
+            </div></section>` : '';
         const worksAndReceiptsRows = receipts.length ? `
             <div style="display:flex;justify-content:space-between"><span>Разом за роботами</span><span>${money(a.total)}</span></div>
             <div style="display:flex;justify-content:space-between"><span>Разом за чеками</span><span>${money(a.receiptsTotal)}</span></div>` : '';
@@ -2015,6 +2033,7 @@
                 </div>
             </div>
             ${receiptsBlock}
+            ${photosBlock}
             ${signBlock}
             ${renderPayCard(a.payTo)}
             <div class="actions" style="justify-content:center;margin-top:8px">

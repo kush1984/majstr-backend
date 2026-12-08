@@ -73,9 +73,11 @@ public record PublicEstimateView(
     ) {}
 
     /** A progress photo the master shared with the client. The portal streams the file from
-     *  {@code /api/public/estimates/{token}/photos/{id}/file} — the storage key stays server-side. */
+     *  {@code /api/public/estimates/{token}/photos/{id}/file} — the storage key stays server-side.
+     *  {@code v} is the markup's cache-bust stamp ({@code ?v=}), null when the photo has no markup. */
     public record SharedPhoto(
             UUID id,
-            String caption
+            String caption,
+            Long v
     ) {}
 }

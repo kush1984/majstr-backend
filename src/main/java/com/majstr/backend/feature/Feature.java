@@ -41,5 +41,8 @@ public enum Feature {
     VOICE_NOTES,
     /** «Ціни по областях» — another oblast's prices for every work in his catalog
      *  (plan-regional-prices.md, step 2). The price hint under the price field stays FREE. */
-    REGIONAL_PRICES
+    REGIONAL_PRICES,
+    /** «Розмітка на фото» — sizes, openings and points drawn over an object photo (PRO+, owner
+     *  2026-12-07). The admin's beta flag still opens it for anyone; ask {@link PhotoMarkupAccess}. */
+    PHOTO_MARKUP
 }

@@ -1,20 +1,23 @@
 package com.majstr.backend.service;
-
+import com.majstr.backend.dto.FiscalIdentity;
 import com.majstr.backend.dto.ReceiptRecognizeResponse;
+import com.majstr.backend.dto.WorkActReceiptPossibleTwin;
 import com.majstr.backend.dto.WorkActReceiptRequest;
 import com.majstr.backend.dto.WorkActReceiptResponse;
+import com.majstr.backend.dto.WorkActReceiptTwinRequest;
+import com.majstr.backend.entity.ProjectReceipt;
 import com.majstr.backend.entity.WorkAct;
 import com.majstr.backend.entity.WorkActReceipt;
 import com.majstr.backend.entity.WorkActStatus;
 import com.majstr.backend.exception.AiExtractionException;
 import com.majstr.backend.exception.ResourceNotFoundException;
+import com.majstr.backend.exception.WorkActConflictException;
 import com.majstr.backend.exception.WorkActSignedException;
 import com.majstr.backend.exception.WorkActValidationException;
 import com.majstr.backend.repository.WorkActReceiptRepository;
-import com.majstr.backend.dto.FiscalIdentity;
+import com.majstr.backend.service.ImageContentTypeDetector.ImageKind;
 import com.majstr.backend.service.fiscal.FiscalQrReceiptReader;
 import com.majstr.backend.service.importer.ActReceiptExtractor;
-import com.majstr.backend.service.ImageContentTypeDetector.ImageKind;
 import com.majstr.backend.storage.StorageService;
 import com.majstr.backend.storage.StoredObject;
 import com.majstr.backend.storage.UnsupportedMediaTypeException;
@@ -22,16 +25,19 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -96,6 +102,8 @@ public class WorkActReceiptService {
     private final WorkActReceiptCreator creator;
     private final StorageCleanup cleanup;
     private final ActAdvanceGuard advanceGuard;
+    private final PossibleTwins possibleTwins;
+    private final PlatformTransactionManager transactionManager;
 
     @Transactional(readOnly = true)
     public List<WorkActReceiptResponse> list(UUID actId, UUID ownerId) {
@@ -103,8 +111,10 @@ public class WorkActReceiptService {
         // Scoped by the OBJECT, not by the act (B-04): the twin of a paper on this act can sit on
         // the object's own «Чеки» list or on a sibling act, and both cost the same money twice.
         ReceiptIdentityIndex.Twins twins = identityIndex.forProject(act.getProject().getId(), List.of());
-        return receiptRepository.findByWorkActIdNewestFirst(actId).stream()
-                .map(r -> WorkActReceiptResponse.from(r, twins.forAct(r)))
+        List<WorkActReceipt> receipts = receiptRepository.findByWorkActIdNewestFirst(actId);
+        Map<UUID, List<WorkActReceiptPossibleTwin>> possible = possibleTwins.forAct(act, receipts, twins);
+        return receipts.stream()
+                .map(r -> WorkActReceiptResponse.from(r, twins.forAct(r), possible.get(r.getId())))
                 .toList();
     }
 
@@ -342,7 +352,91 @@ public class WorkActReceiptService {
         requireAdvanceStillCoveredIfSent(act);
         ReceiptIdentityIndex.Twins twins = identityIndex
                 .forProject(receipt.getWorkAct().getProject().getId(), List.of());
-        return WorkActReceiptResponse.from(receipt, twins.forAct(receipt));
+        return WorkActReceiptResponse.from(receipt, twins.forAct(receipt),
+                possibleTwins.forAct(act, List.of(receipt), twins).get(receipt.getId()));
+    }
+
+    /**
+     * «Взяти з чеків обʼєкта» (iteration-receipt-link): the act gets a copy BY VALUE of one of the
+     * object's receipts — label, sum, date, fiscal code — and its own copy of the photo under a NEW key
+     * (one key under two rows would let either row's delete take the other's photo). The two rows are
+     * then linked by id, which is what makes a paper without a QR one paper at the signature.
+     *
+     * <p>Not {@code @Transactional}, the same shape as {@link #add}: the photo is copied with no
+     * connection held, the row is written under the act's lock (where the object receipt's freedom is
+     * asked again), and a copy whose row never landed is deleted. An unpriced object receipt is taken
+     * as it is and priced in the act ({@link ActReceiptCompleteness} still guards the signature). After
+     * the copy the act's row is the billing truth: later edits on either side do not sync.</p>
+     */
+    public WorkActReceiptResponse addFromObject(UUID actId, UUID ownerId, UUID requestedId, UUID projectReceiptId)
+            throws IOException {
+        WorkActReceiptCreator.Prepared prepared = creator.prepare(actId, ownerId, requestedId);
+        if (prepared.replay() != null) {
+            return prepared.replay();
+        }
+        ProjectReceipt source = Transactions.read(transactionManager,
+                () -> creator.requireFree(prepared.projectId(), projectReceiptId));
+        String copy = copyPhoto(source.getStorageKey());
+        try {
+            return creator.attempt(actId, requestedId, source.getLabel(),
+                    source.getAmount().setScale(MONEY_SCALE, RoundingMode.HALF_UP), source.getIssuedAt(), copy,
+                    FiscalIdentity.normalize(source.getFiscalFn()), FiscalIdentity.normalize(source.getFiscalId()),
+                    source.getId());
+        } catch (DataIntegrityViolationException e) {
+            WorkActReceiptResponse winner = creator.replay(requestedId, actId).orElseThrow(() -> e);
+            tryDeleteQuietly(copy);
+            return winner;
+        } catch (RuntimeException e) {
+            tryDeleteQuietly(copy);
+            throw e;
+        }
+    }
+
+    /**
+     * The answer to «Схоже, цей чек уже є в чеках обʼєкта — це він?». «Так» links this act receipt to
+     * that object receipt (the same checks as taking it; the act keeps its own photo); «Ні» marks the
+     * question answered for good. Only while the act is not signed.
+     */
+    @Transactional
+    public WorkActReceiptResponse answerTwin(UUID actId, UUID receiptId, UUID ownerId, WorkActReceiptTwinRequest req) {
+        WorkAct act = actService.loadOwnedForUpdate(actId, ownerId);
+        WorkActService.requireNotSigned(act);
+        WorkActReceipt receipt = load(actId, receiptId);
+        if (req.projectReceiptId() == null) {
+            receipt.setTwinDismissed(true);
+        } else if (!req.projectReceiptId().equals(receipt.getSourceProjectReceiptId())) {
+            if (receipt.getSourceProjectReceiptId() != null) {
+                throw new WorkActConflictException("error.work-act.receipt-already-taken",
+                        "WORK_ACT_RECEIPT_ALREADY_TAKEN");
+            }
+            creator.requireFree(act.getProject().getId(), req.projectReceiptId());
+            receipt.setSourceProjectReceiptId(req.projectReceiptId());
+        }
+        receiptRepository.flush();
+        ReceiptIdentityIndex.Twins twins = identityIndex.forProject(act.getProject().getId(), List.of());
+        return WorkActReceiptResponse.from(receipt, twins.forAct(receipt),
+                possibleTwins.forAct(act, List.of(receipt), twins).get(receipt.getId()));
+    }
+
+    /** The act's own copy of an object receipt's photo — a NEW key; null when the paper has none. */
+    private String copyPhoto(String key) throws IOException {
+        if (key == null || key.isBlank()) {
+            return null;
+        }
+        byte[] content;
+        try (InputStream in = storage.open(key).orElse(null)) {
+            if (in == null) {
+                return null; // the object's photo is gone: the row is still the paper's numbers
+            }
+            content = in.readAllBytes();
+        }
+        return storeBytes(content, requireImage(content));
+    }
+
+    private void tryDeleteQuietly(String key) {
+        if (key != null) {
+            tryDelete(key);
+        }
     }
 
     /**

@@ -239,6 +239,12 @@ public class User {
     @Column(name = "telegram_notify", nullable = false)
     private boolean telegramNotify = true;
 
+    /** «Розмітка на фото» is on for him (V233, iteration-photo-markup) — a beta the admin switches on
+     *  per master. Off, the PWA shows nothing of it and the markup writes answer 403. */
+    @Builder.Default
+    @Column(name = "beta_photo_markup", nullable = false)
+    private boolean betaPhotoMarkup = false;
+
     /** His own number, shared with the bot (V226) — how we reach him. NEVER printed on a document and
      *  never shown to a client, unlike {@link #phone}; it reaches {@link #phone} only by his tap. */
     @Column(name = "contact_phone", length = 32)

@@ -44,8 +44,13 @@ public record PublicActView(
         /** The training sample (V197): the page shows «Навчальний приклад Majstr». */
         boolean sample,
         /** Where the client pays the master (V217) — null when the master filled none. */
-        PayTo payTo
+        PayTo payTo,
+        /** «Фото до акта» (V234), in the master's order; streamed from {@code …/photos/{photoId}/file?v=}. */
+        List<Photo> photos
 ) {
+    /** A photo the master put with the act; {@code v} changes whenever its picture does. */
+    public record Photo(UUID photoId, String caption, boolean hiddenWorks, String v) {}
+
     public record Item(
             String name,
             String category,

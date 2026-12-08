@@ -1,11 +1,13 @@
 package com.majstr.backend.service;
-
 import com.majstr.backend.dto.FiscalIdentity;
 import com.majstr.backend.dto.WorkActReceiptResponse;
+import com.majstr.backend.entity.ProjectReceipt;
 import com.majstr.backend.entity.WorkAct;
 import com.majstr.backend.entity.WorkActReceipt;
 import com.majstr.backend.exception.ResourceNotFoundException;
+import com.majstr.backend.exception.WorkActConflictException;
 import com.majstr.backend.exception.WorkActValidationException;
+import com.majstr.backend.repository.ProjectReceiptRepository;
 import com.majstr.backend.repository.WorkActReceiptRepository;
 import com.majstr.backend.repository.WorkActRepository;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +39,7 @@ class WorkActReceiptCreator {
     private final WorkActReceiptRepository receiptRepository;
     private final WorkActRepository workActRepository;
     private final WorkActService actService;
+    private final ProjectReceiptRepository projectReceipts;
 
     /**
      * What the non-transactional caller needs before it touches storage: the act's project (for the
@@ -91,9 +94,24 @@ class WorkActReceiptCreator {
     public WorkActReceiptResponse attempt(UUID actId, UUID requestedId, String label,
                                          BigDecimal amount, LocalDate issuedAt, String storageKey,
                                          String fiscalFn, String fiscalId) {
+        return attempt(actId, requestedId, label, amount, issuedAt, storageKey, fiscalFn, fiscalId, null);
+    }
+
+    /**
+     * As above, for a receipt TAKEN from the object (V235): {@code sourceProjectReceiptId} is written
+     * with it, and whether that object receipt is still free is asked again HERE, under the act's lock —
+     * the photo copy ran in between, and a paper must not end up in an act twice.
+     */
+    @Transactional
+    public WorkActReceiptResponse attempt(UUID actId, UUID requestedId, String label,
+                                         BigDecimal amount, LocalDate issuedAt, String storageKey,
+                                         String fiscalFn, String fiscalId, UUID sourceProjectReceiptId) {
         WorkAct act = workActRepository.findByIdForUpdate(actId)
                 .orElseThrow(() -> new ResourceNotFoundException("Work act not found: " + actId));
         WorkActService.requireNotSigned(act);
+        if (sourceProjectReceiptId != null) {
+            requireFree(act.getProject().getId(), sourceProjectReceiptId);
+        }
         if (receiptRepository.countByWorkActId(actId) >= WorkActReceiptService.MAX_RECEIPTS) {
             throw new WorkActValidationException("error.work-act.receipts-limit", "WORK_ACT_RECEIPTS_LIMIT");
         }
@@ -107,6 +125,7 @@ class WorkActReceiptCreator {
                 .issuedAt(issuedAt)
                 .storageKey(storageKey)
                 .sortOrder(sortOrder)
+                .sourceProjectReceiptId(sourceProjectReceiptId)
                 .build();
         // HALF an identity is not one (B-21/V136): the pair is written together or not at all, so a
         // codeless paper can never key as «|» and twin another codeless paper.
@@ -115,6 +134,22 @@ class WorkActReceiptCreator {
             receipt.setFiscalId(fiscalId);
         }
         return WorkActReceiptResponse.from(receiptRepository.saveAndFlush(receipt));
+    }
+
+    /**
+     * The object receipt is this object's, not billed on a signed act, and not taken into any act that
+     * still bills it (all but REJECTED). One paper — one act (V235; B-79 for the fiscal case).
+     */
+    ProjectReceipt requireFree(UUID projectId, UUID projectReceiptId) {
+        ProjectReceipt source = projectReceipts.findByIdAndProjectId(projectReceiptId, projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Receipt not found: " + projectReceiptId));
+        boolean taken = source.getBilledOnActId() != null || receiptRepository.findLinksByProjectId(projectId)
+                .stream().anyMatch(row -> projectReceiptId.equals(row[0]));
+        if (taken) {
+            throw new WorkActConflictException("error.work-act.receipt-already-taken",
+                    "WORK_ACT_RECEIPT_ALREADY_TAKEN");
+        }
+        return source;
     }
 
     private Optional<WorkActReceiptResponse> find(UUID requestedId, UUID actId) {

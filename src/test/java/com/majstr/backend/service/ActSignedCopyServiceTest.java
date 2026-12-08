@@ -98,10 +98,10 @@ class ActSignedCopyServiceTest {
 
     private static ActSignedCopyService service(AfterCommit afterCommit) {
         SignedDocumentService signed = mock(SignedDocumentService.class);
-        given(signed.freezeAct(any(), any(), any(), any(), any()))
+        given(signed.freezeAct(any(), any(), any(), any(), any(), any()))
                 .willReturn(new SignedDocumentService.Frozen("a".repeat(64), new byte[] {1}));
         return new ActSignedCopyService(mock(ActCumulativeCalculator.class), mock(EstimateRepository.class),
-                mock(EmailService.class), afterCommit, signed);
+                mock(EmailService.class), afterCommit, signed, mock(ActPhotos.class));
     }
 
     private static WorkAct act(String clientEmail) {

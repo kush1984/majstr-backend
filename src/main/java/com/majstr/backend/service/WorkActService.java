@@ -95,6 +95,7 @@ public class WorkActService {
     private final PlatformTransactionManager transactionManager;
     private final PdfRenderLog pdfRenderLog;
     private final ObjectWriteGuard objectWriteGuard;
+    private final ActPhotos actPhotos;
 
     // ---- reads (owner-scoped, ungated) ------------------------------------
 
@@ -145,7 +146,8 @@ public class WorkActService {
         return new WorkActPdfService.PdfJob(new WorkActPdfService.PdfModel(
                 project.getOwner(), project, project.getClient(), act, items,
                 receiptRows(id), names, act.getDocHash(),
-                cumulativeCalculator.forDownload(act, items, receiptRepository.sumByWorkActId(id))).loaded(), null);
+                cumulativeCalculator.forDownload(act, items, receiptRepository.sumByWorkActId(id)))
+                .withPhotos(actPhotos.rows(id)).loaded(), null);
     }
 
     /**

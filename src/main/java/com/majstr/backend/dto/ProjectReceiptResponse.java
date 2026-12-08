@@ -45,7 +45,12 @@ public record ProjectReceiptResponse(
         String billedOnActNumber,
         int sortOrder,
         /** SHARED = the object's photos link shows this paper to the client (V231). */
-        PhotoVisibility visibility
+        PhotoVisibility visibility,
+        /** The not-yet-signed act this paper was TAKEN into (V235, «Взяти з чеків обʼєкта») — «В акті
+         *  № N (ще не підписаний)». After the signature it is {@code billedOnActId} that speaks. Null =
+         *  not in an open act; with {@code billedOnActId} also null the receipt can be taken. */
+        UUID inOpenActId,
+        String inOpenActNumber
 ) {
     /** No twin known and not billed on any act — what a freshly created receipt always is. */
     public static ProjectReceiptResponse from(ProjectReceipt r) {
@@ -54,6 +59,11 @@ public record ProjectReceiptResponse(
 
     public static ProjectReceiptResponse from(ProjectReceipt r, ReceiptDuplicateRef duplicateOf,
                                               String billedOnActNumber) {
+        return from(r, duplicateOf, billedOnActNumber, null, null);
+    }
+
+    public static ProjectReceiptResponse from(ProjectReceipt r, ReceiptDuplicateRef duplicateOf,
+                                              String billedOnActNumber, UUID inOpenActId, String inOpenActNumber) {
         return new ProjectReceiptResponse(r.getId(), r.getLabel(), r.getAmount(), r.getIssuedAt(),
                 r.getStorageKey() != null, r.isReimbursable(), r.getExpenseId() != null,
                 // ONCE SETTLED, the duplicate warning is replaced by the fact (review B-53): a
@@ -62,6 +72,8 @@ public record ProjectReceiptResponse(
                 // `billedOnActId` + `billedOnActNumber` say «врахований в акті № N» instead, which
                 // is what the twin WAS warning about.
                 r.getBilledOnActId() != null ? null : duplicateOf,
-                r.getBilledOnActId(), billedOnActNumber, r.getSortOrder(), r.getVisibility());
+                r.getBilledOnActId(), billedOnActNumber, r.getSortOrder(), r.getVisibility(),
+                r.getBilledOnActId() != null ? null : inOpenActId,
+                r.getBilledOnActId() != null ? null : inOpenActNumber);
     }
 }

@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -90,8 +91,10 @@ public class PhotosLinkService {
 
         List<PublicPhotosView.Item> photos = new ArrayList<>();
         List<Dated> receipts = new ArrayList<>();
+        Map<UUID, Long> stamps = photoService.markupStamps(shared);
         for (ProjectPhoto p : shared) {
-            PublicPhotosView.Item item = new PublicPhotosView.Item(p.getId(), p.getCaption(), "photos/" + p.getId());
+            PublicPhotosView.Item item = new PublicPhotosView.Item(
+                    p.getId(), p.getCaption(), "photos/" + p.getId(), stamps.get(p.getId()));
             if (isReceipt(p)) {
                 receipts.add(new Dated(item, p.getCreatedAt()));
             } else {
@@ -99,7 +102,7 @@ public class PhotosLinkService {
             }
         }
         for (ProjectReceipt r : receiptService.sharedReceipts(projectId)) {
-            receipts.add(new Dated(new PublicPhotosView.Item(r.getId(), r.getLabel(), "receipts/" + r.getId()),
+            receipts.add(new Dated(new PublicPhotosView.Item(r.getId(), r.getLabel(), "receipts/" + r.getId(), null),
                     r.getCreatedAt()));
         }
         receipts.sort(Comparator.comparing(Dated::at).reversed());

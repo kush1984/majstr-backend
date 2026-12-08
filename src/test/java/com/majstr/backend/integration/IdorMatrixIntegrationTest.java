@@ -472,6 +472,11 @@ class IdorMatrixIntegrationTest extends IntegrationTestBase {
         c.add(get("/api/projects/{projectId}/photos/folders", a.project));
         c.add(json("POST", "/api/projects/{projectId}/photos/folders", B_PHOTO_FOLDER, a.project));
         c.add(del("/api/projects/{projectId}/photos/folders/{folderId}", a.project, a.photoFolder));
+        // The photo's markup (V233): a layer and its composite, owner doors only.
+        c.add(get("/api/projects/{projectId}/photos/{photoId}/markup", a.project, a.photo));
+        c.add(markupUpload(a.project, a.photo));
+        c.add(del("/api/projects/{projectId}/photos/{photoId}/markup", a.project, a.photo));
+        c.add(get("/api/projects/{projectId}/photos/{photoId}/markup/composite", a.project, a.photo));
 
         // --- the client portal and the message link -----------------------------
         c.add(get("/api/projects/{projectId}/portal", a.project));
@@ -540,6 +545,14 @@ class IdorMatrixIntegrationTest extends IntegrationTestBase {
                 B_ACT_RECEIPT, a.act, a.actReceipt));
         c.add(del("/api/acts/{id}/receipts/{receiptId}", a.act, a.actReceipt));
         c.add(get("/api/acts/{id}/receipts/{receiptId}/file", a.act, a.actReceipt));
+        // «Взяти з чеків обʼєкта» and the twin answer (V235), on A's act.
+        c.add(json("POST", "/api/acts/{id}/receipts/from-object",
+                "{\"projectReceiptId\":\"" + a.projectReceipt + "\"}", a.act));
+        c.add(json("PUT", "/api/acts/{id}/receipts/{receiptId}/twin", "{}", a.act, a.actReceipt));
+        // «Фото до акта» (V234).
+        c.add(get("/api/acts/{id}/photos", a.act));
+        c.add(json("PUT", "/api/acts/{id}/photos", "{\"photoIds\":[]}", a.act));
+        c.add(get("/api/acts/{id}/photos/{photoId}/file", a.act, a.photo));
         c.add(get("/api/acts/{id}/share", a.act));
         c.add(putNoBody("/api/acts/{id}/share", a.act));
         c.add(post("/api/acts/{id}/share/send-email", a.act));
@@ -618,6 +631,10 @@ class IdorMatrixIntegrationTest extends IntegrationTestBase {
         c.add(del("/api/projects/{projectId}/photos/{photoId}", b.project, a.photo));
         c.add(get("/api/projects/{projectId}/photos/{photoId}/file", b.project, a.photo));
         c.add(del("/api/projects/{projectId}/photos/folders/{folderId}", b.project, a.photoFolder));
+        c.add(get("/api/projects/{projectId}/photos/{photoId}/markup", b.project, a.photo));
+        c.add(markupUpload(b.project, a.photo));
+        c.add(del("/api/projects/{projectId}/photos/{photoId}/markup", b.project, a.photo));
+        c.add(get("/api/projects/{projectId}/photos/{photoId}/markup/composite", b.project, a.photo));
 
         // --- the inbox, under both aliases --------------------------------------
         for (String base : INBOX_BASES) {
@@ -651,6 +668,15 @@ class IdorMatrixIntegrationTest extends IntegrationTestBase {
                 B_ACT_RECEIPT, b.act, a.actReceipt));
         c.add(del("/api/acts/{id}/receipts/{receiptId}", b.act, a.actReceipt));
         c.add(get("/api/acts/{id}/receipts/{receiptId}/file", b.act, a.actReceipt));
+        // A's object receipt riding the body of B's own act (V235): taken, or named as a twin.
+        c.add(json("POST", "/api/acts/{id}/receipts/from-object",
+                "{\"projectReceiptId\":\"" + a.projectReceipt + "\"}", b.act));
+        c.add(json("PUT", "/api/acts/{id}/receipts/{receiptId}/twin",
+                "{\"projectReceiptId\":\"" + a.projectReceipt + "\"}", b.act, b.actReceipt));
+        c.add(json("PUT", "/api/acts/{id}/receipts/{receiptId}/twin", "{}", b.act, a.actReceipt));
+        // A's photo through B's own act: by path, and riding the body of B's own write.
+        c.add(get("/api/acts/{id}/photos/{photoId}/file", b.act, a.photo));
+        c.add(json("PUT", "/api/acts/{id}/photos", "{\"photoIds\":[\"" + a.photo + "\"]}", b.act));
 
         // --- a foreign SOURCE in a body that COPIES ------------------------------
         // Both of these build something new out of what the body names, so letting a foreign id
@@ -894,6 +920,26 @@ class IdorMatrixIntegrationTest extends IntegrationTestBase {
         return new Case(method, template, fill(template, ids), multipart(Map.of()), MULTIPART, null, null);
     }
 
+    /** The markup's PUT: a valid layer and a real JPEG under {@code composite}, so only the owner
+     *  guard can refuse it (a malformed body would answer 400 and prove nothing). */
+    private static Case markupUpload(UUID project, UUID photo) {
+        String template = "/api/projects/{projectId}/photos/{photoId}/markup";
+        return new Case("PUT", template, fill(template, project, photo),
+                multipart(Map.of("layer", "{\"v\":1,\"w\":8,\"h\":8,\"items\":[]}"), "composite", "probe.jpg",
+                        "image/jpeg", oneJpeg()), MULTIPART, null, null);
+    }
+
+    private static byte[] oneJpeg() {
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(8, 8,
+                    java.awt.image.BufferedImage.TYPE_INT_RGB), "jpeg", out);
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     private static Case uploadWith(String method, String template,
                                    String name, String value, UUID... ids) {
         return new Case(method, template, fill(template, ids),
@@ -925,6 +971,11 @@ class IdorMatrixIntegrationTest extends IntegrationTestBase {
      * part would answer 400 and the case would prove nothing about ownership.
      */
     private static byte[] multipart(Map<String, String> textParts) {
+        return multipart(textParts, "file", "probe.png", "image/png", Base64.getDecoder().decode(ONE_PIXEL_PNG));
+    }
+
+    private static byte[] multipart(Map<String, String> textParts, String fileField, String fileName,
+                                    String fileType, byte[] fileBytes) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try {
             for (Map.Entry<String, String> e : textParts.entrySet()) {
@@ -932,10 +983,10 @@ class IdorMatrixIntegrationTest extends IntegrationTestBase {
                         + e.getKey() + "\"\r\n\r\n" + e.getValue() + "\r\n")
                         .getBytes(StandardCharsets.UTF_8));
             }
-            out.write(("--" + BOUNDARY + "\r\nContent-Disposition: form-data; name=\"file\"; "
-                    + "filename=\"probe.png\"\r\nContent-Type: image/png\r\n\r\n")
+            out.write(("--" + BOUNDARY + "\r\nContent-Disposition: form-data; name=\"" + fileField + "\"; "
+                    + "filename=\"" + fileName + "\"\r\nContent-Type: " + fileType + "\r\n\r\n")
                     .getBytes(StandardCharsets.UTF_8));
-            out.write(Base64.getDecoder().decode(ONE_PIXEL_PNG));
+            out.write(fileBytes);
             out.write(("\r\n--" + BOUNDARY + "--\r\n").getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -1047,6 +1098,9 @@ class IdorMatrixIntegrationTest extends IntegrationTestBase {
                 .companyName("ФОП " + tag)
                 .plan(Plan.TEAM)
                 .emailVerified(true)
+                // Both masters have the photo-markup beta (V233): a 403 for the beta would hide
+                // whether the OWNER guard answered.
+                .betaPhotoMarkup(true)
                 .referralCode(unique.substring(0, 10))
                 .build()).getId();
 

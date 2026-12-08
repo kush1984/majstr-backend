@@ -19,7 +19,8 @@ public record PublicPhotosView(
 ) {
     /**
      * One picture. {@code file} is the path under the link that streams it — {@code photos/{id}} or
-     * {@code receipts/{id}} — because the two kinds of receipt live in two tables.
+     * {@code receipts/{id}} — because the two kinds of receipt live in two tables. {@code v} is a photo
+     * markup's cache-bust stamp ({@code ?v=}), null when there is none.
      */
-    public record Item(UUID id, String caption, String file) {}
+    public record Item(UUID id, String caption, String file, Long v) {}
 }

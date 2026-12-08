@@ -56,6 +56,8 @@ public class SignedDocumentService {
     private static final String PDF_PREFIX = "signed-docs";
     /** Under {@code logos/} on purpose: it is the one prefix {@code /api/files/**} serves. */
     private static final String LOGO_PREFIX = "logos/signed";
+    /** NOT under {@code logos/}: an act's photos stream only through the act's own doors. */
+    private static final String PHOTO_PREFIX = "signed-photos";
 
     private final SignedDocumentRepository repository;
     private final StorageService storage;
@@ -68,19 +70,30 @@ public class SignedDocumentService {
     /** What a fresh signature hands back: the stamp, and the stamped PDF for the client's email. */
     public record Frozen(String docHash, byte[] stampedPdf) { }
 
-    /** A signed act rebuilt from its snapshot — detached entities, ready for the renderers. */
+    /** A photo going with an act at its signature (V234): the file the client was shown. */
+    public record PhotoSource(UUID photoId, String caption, boolean hiddenWorks, String storageKey) { }
+
+    /** A signed act rebuilt from its snapshot — detached entities, ready for the renderers.
+     *  {@code photos} carry this signature's own copies of the pictures. */
     public record FrozenAct(User contractor, Project project, Client client, WorkAct act,
                             List<WorkActItem> items, List<WorkActReceipt> receipts,
                             Map<UUID, String> estimateNames,
                             WorkActPdfService.CumulativeReference cumulative,
-                            String docHash, boolean branded, String pdfKey) {
+                            String docHash, boolean branded, String pdfKey,
+                            List<SignedSnapshot.ActPhoto> photos) {
         public List<WorkActPdfService.ReceiptRow> receiptRows() {
             return receipts.stream().map(WorkActPdfService.ReceiptRow::from).toList();
         }
 
+        public List<WorkActPdfService.PhotoRow> photoRows() {
+            return photos.stream()
+                    .map(p -> new WorkActPdfService.PhotoRow(p.caption(), p.storageKey(), p.hiddenWorks()))
+                    .toList();
+        }
+
         public WorkActPdfService.PdfModel pdfModel() {
             return new WorkActPdfService.PdfModel(contractor, project, client, act, items, receiptRows(),
-                    estimateNames, docHash, cumulative, branded);
+                    estimateNames, docHash, cumulative, branded, photoRows());
         }
     }
 
@@ -101,11 +114,14 @@ public class SignedDocumentService {
      */
     public Frozen freezeAct(WorkAct act, List<WorkActItem> items, List<WorkActReceipt> receipts,
                             Map<UUID, String> estimateNames,
-                            WorkActPdfService.CumulativeReference cumulative) {
+                            WorkActPdfService.CumulativeReference cumulative,
+                            List<PhotoSource> photos) {
         Project project = act.getProject();
         User owner = project.getOwner();
         boolean branded = PaidObject.branded(featureGuard, owner, project);
         LogoCopy logo = copyLogo(owner);
+        List<SignedSnapshot.ActPhoto> photoCopies = photos.stream().map(this::copyPhoto)
+                .filter(java.util.Objects::nonNull).toList();
         Map<UUID, String> names = new LinkedHashMap<>();
         estimateNames.forEach((id, name) -> names.put(id, ClientSafeName.of(name)));
         ActDoc doc = new ActDoc(
@@ -128,7 +144,8 @@ public class SignedDocumentService {
                         r.isItemized())).toList(),
                 names,
                 cumulative == null ? null
-                        : new SignedSnapshot.Cumulative(cumulative.accepted(), cumulative.contracted()));
+                        : new SignedSnapshot.Cumulative(cumulative.accepted(), cumulative.contracted()),
+                photoCopies);
         String text = SignedSnapshot.canonical(doc);
         String hash = SignedSnapshot.sha256(text);
         SignedDocument row = repository.save(SignedDocument.builder()
@@ -286,7 +303,7 @@ public class SignedDocumentService {
                 : new WorkActPdfService.CumulativeReference(doc.cumulative().accepted(), doc.cumulative().contracted());
         return new FrozenAct(contractor, project, client, act, items, receipts,
                 doc.estimateNames() == null ? Map.of() : doc.estimateNames(), cumulative,
-                row.getDocHash(), doc.contractor().branded(), row.getPdfKey());
+                row.getDocHash(), doc.contractor().branded(), row.getPdfKey(), doc.photosOrEmpty());
     }
 
     private FrozenEstimate rebuild(SignedDocument row, EstimateDoc doc, Estimate live) {
@@ -427,6 +444,35 @@ public class SignedDocumentService {
             return new LogoCopy(stored.key(), SignedSnapshot.sha256(bytes));
         } catch (IOException | RuntimeException e) {
             log.warn("Could not copy the logo {} for a signed document: {}", key, e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * This signature's own copy of a photo put with the act (V234) — the picture the client was shown,
+     * so editing or deleting the photo afterwards changes nothing he signed. Fail-soft like the logo: a
+     * picture that cannot be read or stored leaves the act without it, never the client without his
+     * signature.
+     */
+    private SignedSnapshot.ActPhoto copyPhoto(PhotoSource photo) {
+        try {
+            Optional<InputStream> stream = storage.open(photo.storageKey());
+            if (stream.isEmpty()) {
+                log.warn("A photo put with an act has no file {}", photo.storageKey());
+                return null;
+            }
+            byte[] bytes;
+            try (InputStream in = stream.get()) {
+                bytes = in.readAllBytes();
+            }
+            ImageContentTypeDetector.ImageKind kind = ImageContentTypeDetector.detect(bytes);
+            StoredObject stored = storage.store(new ByteArrayInputStream(bytes), bytes.length, PHOTO_PREFIX,
+                    kind.extension, kind.contentType);
+            cleanup.onRollback(stored.key());
+            return new SignedSnapshot.ActPhoto(photo.photoId(), photo.caption(), photo.hiddenWorks(),
+                    stored.key(), SignedSnapshot.sha256(bytes));
+        } catch (IOException | RuntimeException e) {
+            log.warn("Could not copy the photo {} for a signed act: {}", photo.storageKey(), e.getMessage());
             return null;
         }
     }

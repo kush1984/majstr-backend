@@ -86,6 +86,7 @@ class EstimateServiceTest {
     @Mock private com.majstr.backend.repository.SignedDocumentRepository signedDocumentRepository;
     @Mock private StorageCleanup storageCleanup;
     @Mock private ProjectPhotoRepository photoRepository;
+    @Mock private com.majstr.backend.repository.PhotoMarkupRepository photoMarkupRepository; // V233
     @Mock private StorageService storage;
     @Mock private WorkActItemRepository workActItemRepository;
     @Mock private WorkActRepository workActRepository;

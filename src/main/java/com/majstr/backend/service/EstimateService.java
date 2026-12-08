@@ -13,6 +13,7 @@ import com.majstr.backend.dto.EstimateSummary;
 import com.majstr.backend.dto.EstimateUpdateRequest;
 import com.lowagie.text.DocumentException;
 import com.majstr.backend.config.LocalizationConfig;
+import com.majstr.backend.entity.PhotoMarkup;
 import com.majstr.backend.entity.CatalogItem;
 import com.majstr.backend.entity.Estimate;
 import com.majstr.backend.entity.EstimateItem;
@@ -40,6 +41,7 @@ import com.majstr.backend.repository.SignedDocumentRepository;
 import com.majstr.backend.repository.CatalogItemRepository;
 import com.majstr.backend.repository.EstimateItemRepository;
 import com.majstr.backend.repository.EstimateRepository;
+import com.majstr.backend.repository.PhotoMarkupRepository;
 import com.majstr.backend.repository.ProjectPhotoRepository;
 import com.majstr.backend.repository.ShoppingListItemRepository;
 import com.majstr.backend.repository.WorkActItemRepository;
@@ -110,6 +112,7 @@ public class EstimateService {
     private final FeatureGuard featureGuard;
     private final MeasurementService measurementService;
     private final ProjectPhotoRepository photoRepository;
+    private final PhotoMarkupRepository photoMarkupRepository;
     private final StorageService storage;
     /** Only for the detach in {@link #delete} — bulk queries, never a call into
      *  {@code ShoppingListService}: {@code ProjectService} has to take that route anyway (calling
@@ -868,7 +871,9 @@ public class EstimateService {
         UUID projectId = estimate.getProject().getId();
         List<String> keys = new ArrayList<>();
         for (UUID id : photoIds) {
-            photoRepository.findByIdAndProjectId(id, projectId).ifPresent(photo -> keys.add(photo.getStorageKey()));
+            // A drawn-on photo goes into the PDF as its composite (V233), as the client sees it.
+            photoRepository.findByIdAndProjectId(id, projectId).ifPresent(photo -> keys.add(photoMarkupRepository.findByPhotoId(photo.getId())
+                    .map(PhotoMarkup::getCompositeKey).orElse(photo.getStorageKey())));
         }
         return keys;
     }

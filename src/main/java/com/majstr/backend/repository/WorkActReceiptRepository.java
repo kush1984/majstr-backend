@@ -54,6 +54,19 @@ public interface WorkActReceiptRepository extends JpaRepository<WorkActReceipt, 
             """)
     List<WorkActReceipt> findIdentifiedByProjectId(@Param("projectId") UUID projectId);
 
+    /**
+     * Every act receipt of the object that was TAKEN from an object receipt (V235) on an act that still
+     * bills it — not REJECTED. Rows: {@code [sourceProjectReceiptId, actId, actNumber, actStatus]}. A
+     * REJECTED act bills nothing, so its links free the object receipt for the next act.
+     */
+    @Query("""
+            SELECT r.sourceProjectReceiptId, wa.id, wa.number, wa.status FROM WorkActReceipt r JOIN r.workAct wa
+            WHERE wa.project.id = :projectId
+              AND r.sourceProjectReceiptId IS NOT NULL
+              AND wa.status <> com.majstr.backend.entity.WorkActStatus.REJECTED
+            """)
+    List<Object[]> findLinksByProjectId(@Param("projectId") UUID projectId);
+
     /** Content check for the empty-act guard: receipts make an act signable too (round 2). */
     boolean existsByWorkActId(UUID workActId);
 
@@ -133,7 +146,8 @@ public interface WorkActReceiptRepository extends JpaRepository<WorkActReceipt, 
      * to an act is ONE payment, and {@code ActReceiptReconciler} stamped the object row with this
      * act's id at sign time; without this clause the same money would be counted once here and once
      * as an out-of-pocket object receipt. A row with no fiscal identity matches nothing and is
-     * therefore kept — «no identity» is not «a twin» (B-21).</p>
+     * therefore kept — «no identity» is not «a twin» (B-21) — unless it was TAKEN from the object
+     * receipt ({@code sourceProjectReceiptId}, V235): the same rule as {@code ReceiptTwins}.</p>
      *
      * <p>Itemized receipts (the legacy flag) are deliberately NOT filtered out: that flag decides how
      * the CLIENT is billed, and this query asks what the master spent — the same reasoning
@@ -150,7 +164,8 @@ public interface WorkActReceiptRepository extends JpaRepository<WorkActReceipt, 
               AND r.amount - r.returnedAmount > 0
               AND NOT EXISTS (SELECT pr.id FROM ProjectReceipt pr
                               WHERE pr.billedOnActId = wa.id
-                                AND pr.fiscalFn = r.fiscalFn AND pr.fiscalId = r.fiscalId)
+                                AND ((pr.fiscalFn = r.fiscalFn AND pr.fiscalId = r.fiscalId)
+                                     OR pr.id = r.sourceProjectReceiptId))
               AND r.createdAt >= :fromTs AND r.createdAt < :toTs
             ORDER BY r.createdAt DESC
             """)

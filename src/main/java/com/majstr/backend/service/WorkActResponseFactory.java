@@ -1,10 +1,11 @@
 package com.majstr.backend.service;
-
 import com.majstr.backend.dto.WorkActItemResponse;
+import com.majstr.backend.dto.WorkActReceiptPossibleTwin;
 import com.majstr.backend.dto.WorkActReceiptResponse;
 import com.majstr.backend.dto.WorkActResponse;
 import com.majstr.backend.entity.WorkAct;
 import com.majstr.backend.entity.WorkActItem;
+import com.majstr.backend.entity.WorkActReceipt;
 import com.majstr.backend.repository.EstimateItemRepository;
 import com.majstr.backend.repository.WorkActItemRepository;
 import com.majstr.backend.repository.WorkActReceiptRepository;
@@ -38,6 +39,7 @@ class WorkActResponseFactory {
     private final EstimateItemRepository estimateItemRepository;
     private final WorkActReceiptRepository receiptRepository;
     private final ReceiptIdentityIndex identityIndex;
+    private final PossibleTwins possibleTwins;
 
     /** One act on its own — the editor, a create, a sign. Loads its own twins. */
     WorkActResponse build(WorkAct act) {
@@ -83,9 +85,11 @@ class WorkActResponseFactory {
         // because this is the response the act editor actually renders — the receipts panel reads
         // `WorkActResponse.receipts`, and a twin resolved only on the list endpoint would be a
         // warning no master ever sees.
-        List<WorkActReceiptResponse> receipts = receiptRepository
-                .findByWorkActIdNewestFirst(act.getId()).stream()
-                .map(r -> WorkActReceiptResponse.from(r, twins.forAct(r)))
+        // …and the «це той самий чек?» question (V235), for the same reason.
+        List<WorkActReceipt> receiptRows = receiptRepository.findByWorkActIdNewestFirst(act.getId());
+        Map<UUID, List<WorkActReceiptPossibleTwin>> possible = possibleTwins.forAct(act, receiptRows, twins);
+        List<WorkActReceiptResponse> receipts = receiptRows.stream()
+                .map(r -> WorkActReceiptResponse.from(r, twins.forAct(r), possible.get(r.getId())))
                 .toList();
         // Itemized receipts are reference-only (their positions already bill the money as act
         // lines, round 2) — they show in the list but never in the billed subtotal. Every other

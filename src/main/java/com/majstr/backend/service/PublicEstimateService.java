@@ -277,10 +277,7 @@ public class PublicEstimateService {
         List<PublicPortalView.Section> sections = visible.stream().map(e -> sectionOf(e, receipts)).toList();
         Client client = project.getClient();
         User contractor = project.getOwner();
-        List<PublicEstimateView.SharedPhoto> sharedPhotos = projectPhotoService.sharedPhotos(project.getId())
-                .stream()
-                .map(p -> new PublicEstimateView.SharedPhoto(p.getId(), p.getCaption()))
-                .toList();
+        List<PublicEstimateView.SharedPhoto> sharedPhotos = sharedPhotoViews(projectPhotoService.sharedPhotos(project.getId()));
         return new PublicPortalView(
                 PublicPortalView.Mode.SIGNATURE,
                 contractorOf(contractor),
@@ -329,10 +326,7 @@ public class PublicEstimateService {
         List<PublicPortalView.Section> sections = economySections(project.getId());
         Client client = project.getClient();
         User contractor = project.getOwner();
-        List<PublicEstimateView.SharedPhoto> sharedPhotos = projectPhotoService.sharedPhotos(project.getId())
-                .stream()
-                .map(p -> new PublicEstimateView.SharedPhoto(p.getId(), p.getCaption()))
-                .toList();
+        List<PublicEstimateView.SharedPhoto> sharedPhotos = sharedPhotoViews(projectPhotoService.sharedPhotos(project.getId()));
         PublicPortalView.PaymentsCard paymentsCard = link.isPaymentsVisible()
                 ? buildPaymentsCard(project.getId(), sections)
                 : null;
@@ -738,11 +732,21 @@ public class PublicEstimateService {
     /** The object's estimate-linked shared photos, grouped by estimate — read once per page. */
     private Map<UUID, List<PublicEstimateView.SharedPhoto>> receiptsByEstimate(UUID projectId) {
         Map<UUID, List<PublicEstimateView.SharedPhoto>> out = new HashMap<>();
-        for (ProjectPhoto p : projectPhotoService.sharedEstimatePhotos(projectId)) {
+        List<ProjectPhoto> photos = projectPhotoService.sharedEstimatePhotos(projectId);
+        Map<UUID, Long> stamps = projectPhotoService.markupStamps(photos);
+        for (ProjectPhoto p : photos) {
             out.computeIfAbsent(p.getEstimateId(), k -> new ArrayList<>())
-                    .add(new PublicEstimateView.SharedPhoto(p.getId(), p.getCaption()));
+                    .add(new PublicEstimateView.SharedPhoto(p.getId(), p.getCaption(), stamps.get(p.getId())));
         }
         return out;
+    }
+
+    /** Shared photos as the client page lists them, each with its markup's cache-bust stamp. */
+    private List<PublicEstimateView.SharedPhoto> sharedPhotoViews(List<ProjectPhoto> photos) {
+        Map<UUID, Long> stamps = projectPhotoService.markupStamps(photos);
+        return photos.stream()
+                .map(p -> new PublicEstimateView.SharedPhoto(p.getId(), p.getCaption(), stamps.get(p.getId())))
+                .toList();
     }
 
     /** This estimate's receipts — a consolidated one also shows its sources', as the app does. */
@@ -791,10 +795,7 @@ public class PublicEstimateService {
         Client client = project.getClient();
         Totals t = frozen.map(f -> totalsOf(f.estimate(), f.items())).orElseGet(() -> totalsOf(live));
 
-        List<PublicEstimateView.SharedPhoto> sharedPhotos = projectPhotoService.sharedPhotos(project.getId())
-                .stream()
-                .map(p -> new PublicEstimateView.SharedPhoto(p.getId(), p.getCaption()))
-                .toList();
+        List<PublicEstimateView.SharedPhoto> sharedPhotos = sharedPhotoViews(projectPhotoService.sharedPhotos(project.getId()));
 
         return new PublicEstimateView(
                 contractorOf(project.getOwner()),

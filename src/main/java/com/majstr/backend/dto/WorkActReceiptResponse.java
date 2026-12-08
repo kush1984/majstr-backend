@@ -4,6 +4,7 @@ import com.majstr.backend.entity.WorkActReceipt;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 /** One receipt attached to a work act. {@code hasPhoto} tells the client whether a file endpoint
@@ -23,7 +24,14 @@ public record WorkActReceiptResponse(
         /** The same paper filed against the object as well, or null (B-04). A warning in both
          *  directions: the object's list points here, this points back. */
         ReceiptDuplicateRef duplicateOf,
-        int sortOrder
+        int sortOrder,
+        /** The object receipt this paper was TAKEN from (V235, «Взяти з чеків обʼєкта»), or the one he
+         *  confirmed as its twin. The act's row is the billing truth after the copy: later edits on
+         *  either side do not sync. */
+        UUID sourceProjectReceiptId,
+        /** Object receipts that may be this same paper photographed again — a question for the master,
+         *  never a link (see {@code PossibleTwins}). Empty when there is nothing to ask. */
+        List<WorkActReceiptPossibleTwin> possibleTwins
 ) {
     /** No twin known — every path that has not looked across the two tables answers with this. */
     public static WorkActReceiptResponse from(WorkActReceipt r) {
@@ -31,9 +39,15 @@ public record WorkActReceiptResponse(
     }
 
     public static WorkActReceiptResponse from(WorkActReceipt r, ReceiptDuplicateRef duplicateOf) {
+        return from(r, duplicateOf, List.of());
+    }
+
+    public static WorkActReceiptResponse from(WorkActReceipt r, ReceiptDuplicateRef duplicateOf,
+                                              List<WorkActReceiptPossibleTwin> possibleTwins) {
         return new WorkActReceiptResponse(r.getId(), r.getLabel(), r.getAmount(), r.getReturnedAmount(),
                 r.getIssuedAt(), r.getStorageKey() != null, r.isItemized(), duplicateOf,
-                r.getSortOrder());
+                r.getSortOrder(), r.getSourceProjectReceiptId(),
+                possibleTwins == null ? List.of() : possibleTwins);
     }
 
     /** Paid less returned — the figure that reaches «Разом за чеками», the ADDENDUM and the expense. */
