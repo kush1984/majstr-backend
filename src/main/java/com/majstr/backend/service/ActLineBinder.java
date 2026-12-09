@@ -10,6 +10,7 @@ import com.majstr.backend.entity.Unit;
 import com.majstr.backend.entity.WorkAct;
 import com.majstr.backend.entity.WorkActItem;
 import com.majstr.backend.exception.WorkActValidationException;
+import com.majstr.backend.repository.EstimateItemManualCloseRepository;
 import com.majstr.backend.repository.EstimateItemRepository;
 import com.majstr.backend.repository.WorkActItemRepository;
 import lombok.RequiredArgsConstructor;
@@ -71,6 +72,7 @@ class ActLineBinder {
 
     private final EstimateItemRepository estimateItemRepository;
     private final WorkActItemRepository itemRepository;
+    private final EstimateItemManualCloseRepository manualCloseRepository;
 
     /**
      * The verified estimate items a write must copy its linked lines from, plus the object's
@@ -98,9 +100,12 @@ class ActLineBinder {
             return new Bound(Map.of(), done);
         }
         Map<UUID, EstimateItem> linked = load(requested.keySet());
+        // The cap counts the master's own «Закрити позиції» marks too (V236); `done` — what
+        // cumulative_before freezes — stays the SIGNED acts' alone: it is printed to the client.
+        Map<UUID, BigDecimal> closed = closedDone(projectId, done);
         for (Map.Entry<UUID, BigDecimal> e : requested.entrySet()) {
             EstimateItem item = requireCloseable(linked.get(e.getKey()), projectId);
-            requireWithinRemaining(item, e.getValue(), done);
+            requireWithinRemaining(item, e.getValue(), closed);
         }
         return new Bound(linked, done);
     }
@@ -127,10 +132,10 @@ class ActLineBinder {
         }
         UUID projectId = act.getProject().getId();
         Map<UUID, EstimateItem> linked = load(requested.keySet());
-        Map<UUID, BigDecimal> done = signedDone(projectId);
+        Map<UUID, BigDecimal> closed = closedDone(projectId, signedDone(projectId));
         for (Map.Entry<UUID, BigDecimal> e : requested.entrySet()) {
             EstimateItem item = requireCloseable(linked.get(e.getKey()), projectId);
-            requireWithinRemaining(item, e.getValue(), done);
+            requireWithinRemaining(item, e.getValue(), closed);
         }
     }
 
@@ -209,6 +214,22 @@ class ActLineBinder {
         for (Object[] row : itemRepository.sumSignedQuantitiesByEstimateItem(projectId)) {
             map.put((UUID) row[0], ((BigDecimal) row[1]).setScale(QUANTITY_SCALE, ROUNDING));
         }
+        return map;
+    }
+
+    /** How much of each estimate line the master marked done himself (V236, «Закрити позиції»). */
+    Map<UUID, BigDecimal> manualDone(UUID projectId) {
+        Map<UUID, BigDecimal> map = new HashMap<>();
+        for (Object[] row : manualCloseRepository.findQuantitiesByProject(projectId)) {
+            map.put((UUID) row[0], ((BigDecimal) row[1]).setScale(QUANTITY_SCALE, ROUNDING));
+        }
+        return map;
+    }
+
+    /** What is no longer open on each line: the SIGNED acts' {@code signed} plus the manual marks. */
+    Map<UUID, BigDecimal> closedDone(UUID projectId, Map<UUID, BigDecimal> signed) {
+        Map<UUID, BigDecimal> map = new HashMap<>(signed);
+        manualDone(projectId).forEach((id, q) -> map.merge(id, q, BigDecimal::add));
         return map;
     }
 

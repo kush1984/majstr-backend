@@ -675,7 +675,7 @@ public class InboxService {
             case EXPENSE -> project != null
                     ? expenseService.add(project, ownerId, new ExpenseRequest(item.getAmount(),
                             categoryOrOther(item).toExpenseCategory(), truncate(text, 500),
-                            today())).id()
+                            today(), null)).id()
                     : cashFlowService.create(ownerId, new CashEntryRequest(CashDirection.EXPENSE, item.getAmount(),
                             item.getCategory(), truncate(text, 500), today(), false, null), null).id();
             case INCOME -> project != null

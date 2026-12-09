@@ -275,6 +275,8 @@ public class ProjectPortalService {
             lineBinder.requireStillValid(act);
             // And the object must not already be closed by a signed підсумковий акт (B-62).
             finalGuard.requireObjectNotClosed(act);
+            // …and a FINAL act must leave nothing open behind it (iteration-final-act).
+            finalGuard.requireNothingLeftOpen(act);
             // …and the advance may not exceed what the act bills (B-78): the PDF clamps «До сплати»
             // at zero, so a bigger offset tells the client he owes nothing at all.
             advanceGuard.requireAdvanceWithinAct(act);

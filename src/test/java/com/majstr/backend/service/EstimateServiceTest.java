@@ -37,6 +37,7 @@ import com.majstr.backend.repository.EstimateItemRepository;
 import com.majstr.backend.repository.EstimateRepository;
 import com.majstr.backend.repository.ProjectPhotoRepository;
 import com.majstr.backend.repository.ProjectRepository;
+import com.majstr.backend.repository.EstimateItemManualCloseRepository;
 import com.majstr.backend.repository.WorkActItemRepository;
 import com.majstr.backend.repository.WorkActRepository;
 import com.majstr.backend.storage.StorageService;
@@ -89,6 +90,7 @@ class EstimateServiceTest {
     @Mock private com.majstr.backend.repository.PhotoMarkupRepository photoMarkupRepository; // V233
     @Mock private StorageService storage;
     @Mock private WorkActItemRepository workActItemRepository;
+    @Mock private EstimateItemManualCloseRepository manualCloseRepository;
     @Mock private WorkActRepository workActRepository;
     @Mock private com.majstr.backend.repository.ShoppingListItemRepository shoppingListItemRepository;
     @Mock private MaterialParamService materialParamService;

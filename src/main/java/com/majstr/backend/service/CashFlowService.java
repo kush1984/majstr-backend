@@ -22,6 +22,7 @@ import com.majstr.backend.entity.WorkActReceipt;
 import com.majstr.backend.exception.PaymentValidationException;
 import com.majstr.backend.exception.ResourceNotFoundException;
 import com.majstr.backend.exception.WorkActSignedException;
+import com.majstr.backend.repository.EstimateRepository;
 import com.majstr.backend.repository.CashEntryRepository;
 import com.majstr.backend.repository.ObjectExpenseRepository;
 import com.majstr.backend.repository.PaymentReceiptRepository;
@@ -124,6 +125,7 @@ public class CashFlowService {
     private final ObjectExpenseRepository expenseRepository;
     private final ProjectReceiptRepository projectReceiptRepository;
     private final WorkActReceiptRepository actReceiptRepository;
+    private final EstimateRepository estimateRepository;
     private final ProjectRepository projectRepository;
     private final PaymentService paymentService;
     private final ObjectExpenseService expenseService;
@@ -233,13 +235,19 @@ public class CashFlowService {
         boolean crew = all.stream().anyMatch(e -> e.category() == CashCategory.CREW);
         MaterialRefundSplit split = MaterialRefundSplit.of(
                 receiptRepository.sumMaterialRefunds(projectId),
-                projectReceiptRepository.sumReimbursable(projectId),
-                actReceiptRepository.sumSignedActReceipts(projectId));
+                sumOrZero(projectReceiptRepository.sumReimbursable(projectId), expenseRepository.sumClientRepays(projectId)),
+                actReceiptRepository.sumSignedActReceipts(projectId),
+                estimateRepository.sumContractMaterials(projectId));
         CashFlowResponse.MaterialBalance materials = new CashFlowResponse.MaterialBalance(
                 projectId, project.getName(), scale(split.reimbursable()), scale(split.refunds()),
                 scale(split.toActs()), scale(split.materialsOutstanding()));
         return new ObjectMoneyResponse(income, expense, scale(income.subtract(expense)), materials,
                 crew, all.stream().limit(MAX_ENTRIES).toList(), all.size() > MAX_ENTRIES);
+    }
+
+    /** The two halves of the material receivable (till receipts + expenses «клієнт поверне», V237). */
+    private static BigDecimal sumOrZero(BigDecimal a, BigDecimal b) {
+        return (a == null ? BigDecimal.ZERO : a).add(b == null ? BigDecimal.ZERO : b);
     }
 
     /** The master's own income — what «Прийшло» sums. */
@@ -293,7 +301,7 @@ public class CashFlowService {
      * so they can never disagree about a single object.
      */
     private record OwnerMaterial(Map<UUID, BigDecimal> given, Map<UUID, BigDecimal> bought,
-                                 List<Object[]> actRows) {
+                                 List<Object[]> actRows, Map<UUID, BigDecimal> contract) {
 
         MaterialRefundSplit split(UUID projectId) {
             BigDecimal acts = BigDecimal.ZERO;
@@ -302,7 +310,7 @@ public class CashFlowService {
                     acts = acts.add((BigDecimal) row[4]);
                 }
             }
-            return MaterialRefundSplit.of(given.get(projectId), bought.get(projectId), acts);
+            return MaterialRefundSplit.of(given.get(projectId), bought.get(projectId), acts, contract.get(projectId));
         }
     }
 
@@ -312,6 +320,10 @@ public class CashFlowService {
         for (Object[] row : projectReceiptRepository.sumReimbursableByOwner(ownerId, projectId)) {
             bought.put((UUID) row[0], (BigDecimal) row[1]);
         }
+        // Expenses «клієнт поверне» (V237) join the till receipts the client owes for.
+        for (Object[] row : expenseRepository.sumClientRepaysByOwner(ownerId, projectId)) {
+            bought.merge((UUID) row[0], (BigDecimal) row[1], BigDecimal::add);
+        }
         Map<UUID, BigDecimal> given = new HashMap<>();
         for (Object[] row : receiptRepository.sumMaterialRefundsByOwner(ownerId, projectId)) {
             given.put((UUID) row[0], (BigDecimal) row[1]);
@@ -319,7 +331,15 @@ public class CashFlowService {
         List<Object[]> acts = given.isEmpty()
                 ? List.of()
                 : actReceiptRepository.sumSignedActReceiptsByActForOwner(ownerId, projectId);
-        return new OwnerMaterial(given, bought, acts);
+        // The material the signed estimates themselves bill — the client's money covers it after the
+        // act receipts (2026-12-09). Read only when some client money is there to cover it.
+        Map<UUID, BigDecimal> contract = new HashMap<>();
+        if (!given.isEmpty()) {
+            for (Object[] row : estimateRepository.sumContractMaterialsByOwner(ownerId, projectId)) {
+                contract.put((UUID) row[0], (BigDecimal) row[1]);
+            }
+        }
+        return new OwnerMaterial(given, bought, acts, contract);
     }
 
     /**
@@ -344,8 +364,29 @@ public class CashFlowService {
                 actShare.put((UUID) row[1], take);
             }
         }
+        // What the act receipts did not take paid the estimates' own material lines (2026-12-09): it is
+        // spread over the object's MATERIALS expenses outside any act, oldest first — the purchases the
+        // client's money covered, so they do not read as the master's own spending.
+        Map<UUID, BigDecimal> out = new HashMap<>();
+        for (UUID object : material.given().keySet()) {
+            BigDecimal remaining = left.containsKey(object) ? left.get(object) : material.split(object).toActs();
+            if (remaining.signum() <= 0 || material.contract().getOrDefault(object, BigDecimal.ZERO).signum() <= 0) {
+                continue;
+            }
+            for (ObjectExpense e : expenseRepository.findByObjectIdAndCategoryAndWorkActIdIsNullAndClientRepaysFalseOrderBySpentAtAscCreatedAtAscIdAsc(
+                    object, ExpenseCategory.MATERIALS)) {
+                if (remaining.signum() <= 0) {
+                    break;
+                }
+                BigDecimal take = remaining.min(e.getAmount().max(BigDecimal.ZERO));
+                if (take.signum() > 0) {
+                    out.put(e.getId(), scale(take));
+                    remaining = remaining.subtract(take);
+                }
+            }
+        }
         if (actShare.isEmpty()) {
-            return Map.of();
+            return out;
         }
         Map<UUID, List<Map.Entry<UUID, BigDecimal>>> rowsByAct = new HashMap<>();
         for (ObjectExpense e : expenseRepository.findByWorkActIds(actShare.keySet())) {
@@ -359,7 +400,6 @@ public class CashFlowService {
                         .add(Map.entry(r.getId(), r.billedAmount()));
             }
         }
-        Map<UUID, BigDecimal> out = new HashMap<>();
         actShare.forEach((actId, share) -> {
             BigDecimal remaining = share;
             for (Map.Entry<UUID, BigDecimal> rowAmount : rowsByAct.getOrDefault(actId, List.of())) {
@@ -484,7 +524,7 @@ public class CashFlowService {
                         : expense.getCategory();
                 expenseService.update(expense.getObjectId(), id, ownerId, new ExpenseRequest(
                         amount, category, trimToNull(req.note()),
-                        req.happenedOn() != null ? req.happenedOn() : expense.getSpentAt()));
+                        req.happenedOn() != null ? req.happenedOn() : expense.getSpentAt(), null));
                 // Answered as the feed shows it: a share the client's material money paid stays off it.
                 yield paidByClient(fromExpense(ownedExpense(ownerId, id), projectName(expense.getObjectId())),
                         clientShares(ownerId, expense.getObjectId()));
@@ -723,7 +763,8 @@ public class CashFlowService {
         return new CashFlowResponse.Entry(
                 e.getId(), CashEntryKind.OBJECT_EXPENSE, CashDirection.EXPENSE, e.getAmount(),
                 fromExpenseCategory(e), e.getNote(), e.getSpentAt(), null,
-                e.getObjectId(), projectName, false, false, false, false, false, null);
+                // «Клієнт поверне» (V237): the client's material, in no total — like a till receipt.
+                e.getObjectId(), projectName, false, e.isClientRepays(), false, false, false, null);
     }
 
     /**

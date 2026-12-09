@@ -68,6 +68,12 @@ public class ObjectExpense {
     @Column(name = "work_act_id", updatable = false)
     private UUID workActId;
 
+    /** Material bought for the client outside the estimate, which he repays (V237): the client's
+     *  material, not the master's expense — out of «Витрачено», into the material receivable. */
+    @Builder.Default
+    @Column(name = "client_repays", nullable = false)
+    private boolean clientRepays = false;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

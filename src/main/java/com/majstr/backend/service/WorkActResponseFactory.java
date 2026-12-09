@@ -134,6 +134,7 @@ class WorkActResponseFactory {
                 payable,
                 act.getCreatedAt(),
                 act.getUpdatedAt(),
+                act.getFinalRevertedAt(),
                 clientCopyWithheld ? Boolean.TRUE : null
         );
     }

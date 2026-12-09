@@ -59,6 +59,7 @@ class PublicActPortalServiceTest {
     @Mock ActAddendumCreator addendumCreator;
     @Mock ActReceiptReconciler receiptReconciler;
     @Mock ActSignedCopyService signedCopy;
+    @Mock FinalActCompletion finalCompletion;
     @Mock WorkActReceiptService receiptService;
     @Mock MasterNotifier masterNotifier;
     @Mock org.springframework.context.MessageSource messages;

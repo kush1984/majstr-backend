@@ -77,6 +77,7 @@ class CashFlowServiceTest {
     @Mock private ObjectExpenseRepository expenseRepository;
     @Mock private ProjectReceiptRepository projectReceiptRepository;
     @Mock private WorkActReceiptRepository actReceiptRepository;
+    @Mock private com.majstr.backend.repository.EstimateRepository estimateRepository;
     @Mock private ProjectRepository projectRepository;
     @Mock private PaymentService paymentService;
     @Mock private ObjectExpenseService expenseService;

@@ -21,6 +21,12 @@ import java.math.BigDecimal;
  * The owner's case (2026-11-03): 5 000 ₴ given, 763,72 ₴ of till receipts, then an act billing
  * 16 388 ₴ of receipts — the 4 236,28 ₴ left must pay that act, not sit beside a debt of 20 138 ₴.</p>
  *
+ * <p><b>And the material the signed estimate itself bills</b> (2026-12-09, a prod master): an estimate
+ * with 85 000 ₴ of MATERIAL lines, bought with the master's money, and the client paid 85 000 ₴ «на
+ * матеріал». The money sat as «лишилось з грошей клієнта 85 000» while the contract said «Заборгованість
+ * замовника 85 000» — one payment, read as two debts. That material is part of the deal, so the client's
+ * material money covers it too, after the till receipts and the act receipts ({@code contractMaterials}).</p>
+ *
  * <p>Computed, never stored: the order in which the money, the receipts and the acts arrived does
  * not matter, and a reopened act takes its share back by itself.</p>
  *
@@ -28,10 +34,11 @@ import java.math.BigDecimal;
  * @param reimbursable Σ of the till receipts marked «клієнт поверне» and not billed on an act — the
  *                     same figure the materials axis counts
  * @param actMaterials Σ of the receipts on the object's SIGNED acts (paid less returned)
- * @param toActs       the material money that paid for {@code actMaterials}: what is left of
- *                     {@code refunds} once the till receipts are covered, at most {@code actMaterials}.
- *                     It is payment for an act, so it counts as received on the works axis and as
- *                     the master's income
+ * @param contractMaterials Σ of the MATERIAL lines of the SIGNED ∧ counted non-ADDENDUM estimates
+ * @param toActs       the material money that paid the CONTRACT: what is left of {@code refunds} once
+ *                     the till receipts are covered, at most {@code actMaterials + contractMaterials}
+ *                     (act receipts first). It is payment for the deal, so it counts as received on
+ *                     the works axis
  * @param applied      the material money kept OFF the works axis — {@code refunds − toActs}
  * @param materialsOutstanding {@code reimbursable − applied}: positive = the client still owes for
  *                     material, negative = his money the master has not spent yet
@@ -40,19 +47,27 @@ public record MaterialRefundSplit(
         BigDecimal refunds,
         BigDecimal reimbursable,
         BigDecimal actMaterials,
+        BigDecimal contractMaterials,
         BigDecimal toActs,
         BigDecimal applied,
         BigDecimal materialsOutstanding
 ) {
 
-    public static MaterialRefundSplit of(BigDecimal refunds, BigDecimal reimbursable, BigDecimal actMaterials) {
+    public static MaterialRefundSplit of(BigDecimal refunds, BigDecimal reimbursable, BigDecimal actMaterials,
+                                         BigDecimal contractMaterials) {
         BigDecimal paid = orZero(refunds);
         BigDecimal owed = orZero(reimbursable);
         BigDecimal acts = orZero(actMaterials).max(BigDecimal.ZERO);
+        BigDecimal contract = orZero(contractMaterials).max(BigDecimal.ZERO);
         BigDecimal spare = paid.subtract(owed).max(BigDecimal.ZERO);
-        BigDecimal toActs = spare.min(acts);
+        BigDecimal toActs = spare.min(acts.add(contract));
         BigDecimal applied = paid.subtract(toActs);
-        return new MaterialRefundSplit(paid, owed, acts, toActs, applied, owed.subtract(applied));
+        return new MaterialRefundSplit(paid, owed, acts, contract, toActs, applied, owed.subtract(applied));
+    }
+
+    /** No material in the signed estimates themselves. */
+    public static MaterialRefundSplit of(BigDecimal refunds, BigDecimal reimbursable, BigDecimal actMaterials) {
+        return of(refunds, reimbursable, actMaterials, BigDecimal.ZERO);
     }
 
     /** An object with no material on signed acts. */

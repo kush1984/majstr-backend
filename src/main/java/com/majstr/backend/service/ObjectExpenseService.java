@@ -13,6 +13,7 @@ import com.majstr.backend.dto.SignedEstimatePanelResponse;
 import com.majstr.backend.entity.Estimate;
 import com.majstr.backend.entity.EstimateItem;
 import com.majstr.backend.entity.EstimateKind;
+import com.majstr.backend.entity.ExpenseCategory;
 import com.majstr.backend.entity.ExpenseSource;
 import com.majstr.backend.entity.ObjectExpense;
 import com.majstr.backend.entity.Project;
@@ -21,6 +22,7 @@ import com.majstr.backend.exception.ExpenseLinkedToReceiptException;
 import com.majstr.backend.exception.ResourceNotFoundException;
 import com.majstr.backend.feature.Feature;
 import com.majstr.backend.feature.FeatureGuard;
+import com.majstr.backend.repository.EstimateItemManualCloseRepository;
 import com.majstr.backend.repository.EstimateItemRepository;
 import com.majstr.backend.repository.EstimateRepository;
 import com.majstr.backend.repository.ObjectExpenseRepository;
@@ -70,6 +72,7 @@ public class ObjectExpenseService {
     private final FeatureGuard featureGuard;
     private final PaymentService paymentService;
     private final WorkActItemRepository workActItemRepository;
+    private final EstimateItemManualCloseRepository manualCloseRepository;
     private final WorkActReceiptRepository workActReceiptRepository;
     private final PaymentReceiptRepository paymentReceiptRepository;
     private final ProjectReceiptRepository projectReceiptRepository;
@@ -108,6 +111,7 @@ public class ObjectExpenseService {
                 .source(ExpenseSource.MANUAL)
                 .note(trimToNull(req.note()))
                 .spentAt(req.spentAt() != null ? req.spentAt() : LocalDate.now(LocalizationConfig.ZONE))
+                .clientRepays(clientRepays(req.category(), Boolean.TRUE.equals(req.clientRepays())))
                 .build();
         return ExpenseResponse.from(expenseRepository.save(expense));
     }
@@ -128,10 +132,18 @@ public class ObjectExpenseService {
         expense.setAmount(req.amount());
         expense.setCategory(req.category());
         expense.setNote(trimToNull(req.note()));
+        // Absent keeps the flag; a category moved off MATERIALS drops it (the V237 CHECK).
+        expense.setClientRepays(clientRepays(req.category(),
+                req.clientRepays() != null ? req.clientRepays() : expense.isClientRepays()));
         if (req.spentAt() != null) {
             expense.setSpentAt(req.spentAt());
         }
         return ExpenseResponse.from(expense);
+    }
+
+    /** «Клієнт поверне» holds only on a MATERIALS expense (V237). */
+    private static boolean clientRepays(ExpenseCategory category, boolean asked) {
+        return asked && category == ExpenseCategory.MATERIALS;
     }
 
     /** Idempotent: a replayed offline delete of an already-gone expense is a no-op, not a 404. */
@@ -205,7 +217,9 @@ public class ObjectExpenseService {
         // contract (object-money iteration) — the same split «Залишок» is measured with.
         BigDecimal received = refundCalculator.forObject(objectId)
                 .workPaid(paymentReceiptRepository.sumByProjectId(objectId));
-        return new ObjectEconomyActsResponse(contracted, accepted, received);
+        // The master's own «Закрити позиції» marks (V236) — work done without an act, owner-only.
+        BigDecimal manual = manualCloseRepository.sumClosedValue(objectId);
+        return new ObjectEconomyActsResponse(contracted, accepted, received, manual);
     }
 
     /** The FREE-visible materials axis (V129): what the client still owes for material the

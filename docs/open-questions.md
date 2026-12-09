@@ -73,6 +73,18 @@ one-line summary — keep the item in the file as a record.
   `ShoppingListPdfService`, `AdminUserService` + `UserResponse` + `AdminUserSummary`. Empty address →
   print nothing invented; empty company → the full name.
 
+### «Закрити позиції» never closes a «%» line — «Виконано» stops short of 100 %
+- **Status:** OPEN
+- **Since:** 2026-12-09 ([iteration-final-act.md](iteration-final-act.md), V236)
+- **Context:** a manual mark, like an act line, closes a QUANTITY, and a «%» line (знижка, транспортні)
+  has none. Acts carry the estimate's percentages as prorated ADJUSTMENT lines (B-55); manual marks carry
+  nothing, so an estimate with a «%» line closed entirely by hand shows «Виконано» below «За договором»
+  by exactly that percentage, and the balance line keeps a small «невідпрацьований аванс». The FINAL rule
+  and «Усе закрито» skip «%» lines, so neither blocks.
+- **Notes / options:** prorate each estimate's «%» lines over its closed share in `sumClosedValue`
+  (the same cumulative arithmetic as `ActAdjustmentCalculator`), or leave it and say so on the page. Wait
+  for a master to hit it.
+
 ### An act still turns SENT when its share sheet opens — після мітапу
 - **Status:** OPEN
 - **Since:** 2026-10-18, P1 before the meetup (review-golden-path P1-9)

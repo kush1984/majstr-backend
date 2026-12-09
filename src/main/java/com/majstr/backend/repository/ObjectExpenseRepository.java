@@ -86,4 +86,26 @@ public interface ObjectExpenseRepository extends JpaRepository<ObjectExpense, UU
             ORDER BY e.spentAt ASC, e.createdAt ASC, e.id ASC
             """)
     java.util.List<ObjectExpense> findByWorkActIds(@Param("actIds") java.util.Collection<java.util.UUID> actIds);
+
+    /** The object's own MATERIALS expenses outside any act, oldest first — what the client's «на
+     *  матеріал» money that paid the estimates' material lines is spread over (2026-12-09). */
+    java.util.List<ObjectExpense> findByObjectIdAndCategoryAndWorkActIdIsNullAndClientRepaysFalseOrderBySpentAtAscCreatedAtAscIdAsc(
+            java.util.UUID objectId, com.majstr.backend.entity.ExpenseCategory category);
+
+    /** Σ of the object's expenses «клієнт поверне» (V237) — material the client owes for, beside the
+     *  till receipts in the same receivable ({@code MaterialRefundCalculator}, {@code CashFlowService}). */
+    @Query("SELECT COALESCE(SUM(e.amount), 0) FROM ObjectExpense e WHERE e.objectId = :objectId AND e.clientRepays = true")
+    BigDecimal sumClientRepays(@Param("objectId") UUID objectId);
+
+    /** {@link #sumClientRepays} per object of one owner ({@code projectId} null = all, samples out —
+     *  the {@code sumReimbursableByOwner} filter). Rows: {@code [objectId, sum]}. */
+    @Query("""
+            SELECT e.objectId, COALESCE(SUM(e.amount), 0) FROM ObjectExpense e
+            WHERE e.clientRepays = true
+              AND e.objectId IN (SELECT p.id FROM Project p WHERE p.owner.id = :ownerId
+                                   AND (:projectId IS NOT NULL OR p.sample = false))
+              AND (:projectId IS NULL OR e.objectId = :projectId)
+            GROUP BY e.objectId
+            """)
+    List<Object[]> sumClientRepaysByOwner(@Param("ownerId") UUID ownerId, @Param("projectId") UUID projectId);
 }

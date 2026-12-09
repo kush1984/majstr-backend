@@ -74,6 +74,11 @@ public record EstimateItemResponse(
          */
         BigDecimal closedByActs,
         /**
+         * How much of this line the master marked done himself — «Закрити позиції» (V236). Owner-only,
+         * like everything on this DTO; {@code null} when there is no mark or the estimate isn't SIGNED.
+         */
+        BigDecimal closedManually,
+        /**
          * What this line cost in the estimate it was duplicated FROM — the crew's own price, or on
          * a PERCENT line the crew's own percent (V85). Null on an ordinary estimate and on a line
          * added to a copy afterwards.
@@ -98,6 +103,10 @@ public record EstimateItemResponse(
     }
 
     public static EstimateItemResponse from(EstimateItem item, BigDecimal closedByActs) {
+        return from(item, closedByActs, null);
+    }
+
+    public static EstimateItemResponse from(EstimateItem item, BigDecimal closedByActs, BigDecimal closedManually) {
         // The STORED amount (V88), never recomputed here. A percentage of the estimate's own
         // subtotal cannot be derived from one row, and re-deriving on read is exactly how a signed
         // estimate would drift behind the client's back.
@@ -124,6 +133,7 @@ public record EstimateItemResponse(
                 item.isBaseDetached(),
                 item.getBaseOriginLabel(),
                 closedByActs,
+                closedManually,
                 item.getSourceUnitPrice(),
                 item.getNote(),
                 item.isNoteVisible(),

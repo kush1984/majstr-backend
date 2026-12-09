@@ -17,6 +17,7 @@ import com.majstr.backend.entity.Project;
 import com.majstr.backend.entity.Unit;
 import com.majstr.backend.entity.WorkAct;
 import com.majstr.backend.entity.WorkActItem;
+import com.majstr.backend.entity.WorkActKind;
 import com.majstr.backend.entity.WorkActLineKind;
 import com.majstr.backend.entity.WorkActStatus;
 import com.majstr.backend.exception.ResourceNotFoundException;
@@ -82,6 +83,7 @@ public class WorkActService {
     private final ActReceiptCompleteness receiptCompleteness;
     private final ActLineBinder lineBinder;
     private final ActFinalGuard finalGuard;
+    private final FinalActCompletion finalCompletion;
     private final ActAdvanceGuard advanceGuard;
     private final StorageCleanup storageCleanup;
     private final ActReceiptDuplicateGuard receiptDuplicateGuard;
@@ -158,7 +160,8 @@ public class WorkActService {
     @Transactional(readOnly = true)
     public ActProgressResponse progress(UUID projectId, UUID ownerId) {
         projectService.loadOwned(projectId, ownerId);
-        Map<UUID, BigDecimal> done = lineBinder.signedDone(projectId);
+        // «Done» is what is no longer open: SIGNED acts plus the master's own marks (V236).
+        Map<UUID, BigDecimal> done = lineBinder.closedDone(projectId, lineBinder.signedDone(projectId));
         List<ActProgressResponse.Line> lines = new ArrayList<>();
         for (Estimate e : estimateRepository.findByProjectIdOrderByCreatedAtDesc(projectId)) {
             // Only SIGNED, non-ADDENDUM, and IN the economy: a kosторис the master excluded from the
@@ -377,6 +380,8 @@ public class WorkActService {
         lineBinder.requireStillValid(act);
         // …nor one the object's own підсумковий акт already closed (B-62).
         finalGuard.requireObjectNotClosed(act);
+        // …nor a FINAL act that leaves work open behind it (iteration-final-act).
+        finalGuard.requireNothingLeftOpen(act);
         addendumCreator.createIfNeeded(act);
         // …and settle the object receipts that are THE SAME PAPER as one of this act's (B-04). Must
         // follow the ADDENDUM: it is that estimate moving the money into «За договором» that takes
@@ -389,6 +394,7 @@ public class WorkActService {
         List<WorkActItem> items = itemRepository.findByWorkActIdOrderBySortOrderAscIdAsc(id);
         boolean withheld = signedCopy.freezeAndSend(act, items, receiptRepository.findByWorkActIdNewestFirst(id),
                 act.getProject().getOwner().isEmailVerified());
+        finalCompletion.onSigned(act);
         return responseFactory.build(act, withheld);
     }
 
@@ -437,6 +443,25 @@ public class WorkActService {
             act.setSentAt(null);
             lineBinder.refreshCumulativeBefore(act);
         }
+        return responseFactory.build(act);
+    }
+
+    /**
+     * «Зробити проміжним» (iteration-final-act): a SIGNED FINAL act chosen by mistake stops closing the
+     * object. Only the act's role changes — the signed snapshot, its {@code doc_hash} and the stamped
+     * PDF stay exactly what the client signed (a signed act renders FROM the snapshot), so nobody
+     * re-signs. The object goes back to work and new interim acts can follow. Status-like, so it stays
+     * open on a read-only object, like the offline signature.
+     */
+    @Transactional
+    public WorkActResponse makeInterim(UUID id, UUID ownerId) {
+        WorkAct act = requireOwned(workActRepository.findByIdForUpdate(id), id, ownerId);
+        if (act.getKind() != WorkActKind.FINAL || act.getStatus() != WorkActStatus.SIGNED) {
+            throw new WorkActConflictException("error.work-act.not-final", "WORK_ACT_NOT_FINAL");
+        }
+        act.setKind(WorkActKind.INTERIM);
+        act.setFinalRevertedAt(Instant.now());
+        finalCompletion.onReverted(act);
         return responseFactory.build(act);
     }
 

@@ -163,6 +163,11 @@ public class WorkAct {
     @Column(name = "addendum_estimate_id")
     private UUID addendumEstimateId;
 
+    /** When the master turned this SIGNED FINAL act into an interim one (V236) — the signed snapshot
+     *  still says FINAL; only the act's role on the object changed. Null otherwise. */
+    @Column(name = "final_reverted_at")
+    private Instant finalRevertedAt;
+
     @Version
     @Column(name = "version", nullable = false)
     private long version;

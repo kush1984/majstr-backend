@@ -256,7 +256,9 @@ class WorkActIntegrationTest extends IntegrationTestBase {
         WorkActResponse fin = workActService.create(p.getId(),
                 new WorkActCreateRequest(WorkActKind.FINAL, null, LocalDate.now(), LocalDate.now().minusDays(7),
                         LocalDate.now(), null, null, null, null, null, null), owner.getId(), null);
-        setSingleLine(fin.id(), owner.getId(), est.getId(), lineId, "40.000", "145.00");
+        // A FINAL act must close everything still open (iteration-final-act) — the rejected act
+        // closes nothing, so that is all 100.
+        setSingleLine(fin.id(), owner.getId(), est.getId(), lineId, "100.000", "145.00");
         workActService.signOffline(fin.id(), new WorkActSignOfflineRequest("Клієнт"), owner.getId());
 
         assertThatThrownBy(() -> workActService.changeStatus(interim.id(), WorkActStatus.DRAFT, owner.getId()))
@@ -264,10 +266,11 @@ class WorkActIntegrationTest extends IntegrationTestBase {
                 .hasMessage("error.work-act.final-signed");
         // …and the second door, which never asked about the status at all: an offline signature on
         // the act that is still sitting there REJECTED.
+        // With the position fully closed by the FINAL act, the remainder cap refuses it first —
+        // either refusal keeps it unsigned.
         assertThatThrownBy(() -> workActService.signOffline(
                 interim.id(), new WorkActSignOfflineRequest("Клієнт"), owner.getId()))
-                .isInstanceOf(WorkActConflictException.class)
-                .hasMessage("error.work-act.final-signed");
+                .isInstanceOfAny(WorkActConflictException.class, WorkActValidationException.class);
         assertThat(workActRepository.findById(interim.id()).orElseThrow().getStatus())
                 .isEqualTo(WorkActStatus.REJECTED);
     }

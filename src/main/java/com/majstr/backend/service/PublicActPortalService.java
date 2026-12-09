@@ -68,6 +68,7 @@ public class PublicActPortalService {
     private final ActAddendumCreator addendumCreator;
     private final ActReceiptReconciler receiptReconciler;
     private final ActSignedCopyService signedCopy;
+    private final FinalActCompletion finalCompletion;
     private final SignedDocumentService signedDocuments;
     private final ActReceiptCompleteness receiptCompleteness;
     private final ActReceiptDuplicateGuard receiptDuplicateGuard;
@@ -156,6 +157,7 @@ public class PublicActPortalService {
         // extracted into ActSignedCopyService so neither path can drift from the other).
         List<WorkActReceipt> receipts = receiptRepository.findByWorkActIdNewestFirst(act.getId());
         signedCopy.freezeAndSend(act, items, receipts);
+        finalCompletion.onSigned(act);
         notifyContractor(act, items);
         return toView(act, items, receipts, estimateNames(items), actPhotos.of(act));
     }

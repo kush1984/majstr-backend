@@ -47,5 +47,7 @@ public record WorkActResponse(
         BigDecimal payable,
         Instant createdAt,
         Instant updatedAt,
+        // Set once a SIGNED FINAL act was made interim (V236); null otherwise.
+        Instant finalRevertedAt,
         Boolean clientCopyWithheld
 ) {}

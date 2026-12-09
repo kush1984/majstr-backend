@@ -1,5 +1,7 @@
 package com.majstr.backend.service;
 
+import com.majstr.backend.repository.EstimateRepository;
+import com.majstr.backend.repository.ObjectExpenseRepository;
 import com.majstr.backend.repository.PaymentReceiptRepository;
 import com.majstr.backend.repository.ProjectReceiptRepository;
 import com.majstr.backend.repository.WorkActReceiptRepository;
@@ -24,11 +26,20 @@ public class MaterialRefundCalculator {
     private final PaymentReceiptRepository paymentReceiptRepository;
     private final ProjectReceiptRepository projectReceiptRepository;
     private final WorkActReceiptRepository workActReceiptRepository;
+    private final EstimateRepository estimateRepository;
+    private final ObjectExpenseRepository expenseRepository;
+
+    private static java.math.BigDecimal orZero(java.math.BigDecimal v) {
+        return v == null ? java.math.BigDecimal.ZERO : v;
+    }
 
     public MaterialRefundSplit forObject(UUID objectId) {
         return MaterialRefundSplit.of(
                 paymentReceiptRepository.sumMaterialRefunds(objectId),
-                projectReceiptRepository.sumReimbursable(objectId),
-                workActReceiptRepository.sumSignedActReceipts(objectId));
+                // Till receipts «клієнт поверне» + expenses «клієнт поверне» (V237): one receivable.
+                orZero(projectReceiptRepository.sumReimbursable(objectId))
+                        .add(orZero(expenseRepository.sumClientRepays(objectId))),
+                workActReceiptRepository.sumSignedActReceipts(objectId),
+                estimateRepository.sumContractMaterials(objectId));
     }
 }

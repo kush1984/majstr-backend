@@ -17,10 +17,11 @@ public record ExpenseResponse(
         ExpenseSource source,
         String note,
         LocalDate spentAt,
-        Instant createdAt
+        Instant createdAt,
+        boolean clientRepays
 ) {
     public static ExpenseResponse from(ObjectExpense e) {
         return new ExpenseResponse(e.getId(), e.getAmount(), e.getCategory(), e.getSource(), e.getNote(),
-                e.getSpentAt(), e.getCreatedAt());
+                e.getSpentAt(), e.getCreatedAt(), e.isClientRepays());
     }
 }

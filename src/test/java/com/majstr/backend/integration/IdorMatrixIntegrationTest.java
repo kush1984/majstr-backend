@@ -353,6 +353,9 @@ class IdorMatrixIntegrationTest extends IntegrationTestBase {
         c.add(get("/api/estimates/{id}", a.estimate));
         c.add(json("PUT", "/api/estimates/{id}", B_ESTIMATE_UPDATE, a.estimate));
         c.add(del("/api/estimates/{id}", a.estimate));
+        c.add(get("/api/estimates/{id}/manual-close", a.estimate));
+        c.add(json("PUT", "/api/estimates/{id}/manual-close",
+                "{\"lines\":[{\"estimateItemId\":\"" + a.estimateItem + "\",\"quantity\":1}]}", a.estimate));
         c.add(post("/api/estimates/{id}/reopen", a.estimate));
         c.add(json("PATCH", "/api/estimates/{id}/count-in-economy", B_COUNT_IN_ECONOMY, a.estimate));
         c.add(post("/api/estimates/{id}/dismiss-superseded", a.estimate));
@@ -535,6 +538,7 @@ class IdorMatrixIntegrationTest extends IntegrationTestBase {
         c.add(del("/api/acts/{id}", a.act));
         c.add(json("POST", "/api/acts/{id}/sign-offline", B_ACT_SIGN_OFFLINE, a.act));
         c.add(json("PATCH", "/api/acts/{id}/status", B_ACT_STATUS, a.act));
+        c.add(post("/api/acts/{id}/make-interim", a.act));
         c.add(get("/api/acts/{id}/pdf", a.act));
         c.add(get("/api/acts/{id}/receipts", a.act));
         c.add(uploadWith("POST", "/api/acts/{id}/receipts", "amount", "100", a.act));

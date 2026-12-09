@@ -53,6 +53,8 @@ class ProjectServiceTest {
     @Mock com.majstr.backend.repository.ShoppingListRepository shoppingListRepository;
     @Mock com.majstr.backend.repository.ShoppingListItemRepository shoppingListItemRepository;
     @Mock com.majstr.backend.feature.ObjectWriteGuard objectWriteGuard;
+    // Leaving COMPLETED turns a SIGNED FINAL act interim (iteration-final-act).
+    @Mock com.majstr.backend.repository.WorkActRepository workActRepository;
     @InjectMocks ProjectService projectService;
 
     /** Every object writable unless a test says otherwise — the rule itself is ObjectWriteGuardTest's. */
@@ -100,6 +102,26 @@ class ProjectServiceTest {
         projectService.updateStatus(projectId, ProjectStatus.COMPLETED, ownerId);
 
         assertThat(p.getCompletedAt()).isEqualTo(original);
+    }
+
+    @Test
+    void updateStatus_leavingCompleted_turnsSignedFinalActInterim() {
+        // iteration-final-act: an object taken back to work must be able to take new acts, and a
+        // SIGNED FINAL act refuses every one — so it becomes interim, stamped.
+        Project p = owned(ProjectStatus.COMPLETED, Instant.parse("2026-01-15T10:00:00Z"));
+        com.majstr.backend.entity.WorkAct fin = com.majstr.backend.entity.WorkAct.builder()
+                .kind(com.majstr.backend.entity.WorkActKind.FINAL)
+                .status(com.majstr.backend.entity.WorkActStatus.SIGNED).build();
+        given(projectRepository.findById(projectId)).willReturn(Optional.of(p));
+        given(estimateRepository.findLatestEstimateSummaries(anyCollection())).willReturn(List.of());
+        given(workActRepository.findByProjectIdAndKindAndStatus(projectId,
+                com.majstr.backend.entity.WorkActKind.FINAL, com.majstr.backend.entity.WorkActStatus.SIGNED))
+                .willReturn(List.of(fin));
+
+        projectService.updateStatus(projectId, ProjectStatus.IN_PROGRESS, ownerId);
+
+        assertThat(fin.getKind()).isEqualTo(com.majstr.backend.entity.WorkActKind.INTERIM);
+        assertThat(fin.getFinalRevertedAt()).isNotNull();
     }
 
     @Test

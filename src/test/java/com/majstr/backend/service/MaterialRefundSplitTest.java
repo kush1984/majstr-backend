@@ -91,6 +91,29 @@ class MaterialRefundSplitTest {
         assertThat(split.workPaid(money("800"))).isEqualByComparingTo("0");
     }
 
+    /** The prod master (2026-12-09): 85 000 ₴ of MATERIAL lines in the signed estimate, the client
+     *  paid 85 000 ₴ «на матеріал» — it paid the contract; nothing is left over and nothing is owed. */
+    @Test
+    void materialMoneyPaysTheEstimatesOwnMaterialLines() {
+        MaterialRefundSplit split = MaterialRefundSplit.of(money("85000"), money("0"), money("0"), money("85000"));
+
+        assertThat(split.toActs()).isEqualByComparingTo("85000");
+        assertThat(split.applied()).isEqualByComparingTo("0");
+        assertThat(split.materialsOutstanding()).isEqualByComparingTo("0");
+        assertThat(split.workPaid(money("269834"))).isEqualByComparingTo("269834");
+    }
+
+    /** Act receipts and till receipts still come first; only the rest pays the estimates' materials,
+     *  and what exceeds every bucket stays the client's, unspent. */
+    @Test
+    void contractMaterialsComeAfterTillAndActReceipts() {
+        MaterialRefundSplit split = MaterialRefundSplit.of(money("10000"), money("1000"), money("2000"), money("5000"));
+
+        assertThat(split.toActs()).isEqualByComparingTo("7000");
+        assertThat(split.applied()).isEqualByComparingTo("3000");
+        assertThat(split.materialsOutstanding()).isEqualByComparingTo("-2000");
+    }
+
     /** The sums are COALESCE'd in SQL today; a null must still never reach the arithmetic. */
     @Test
     void nullsReadAsZero() {

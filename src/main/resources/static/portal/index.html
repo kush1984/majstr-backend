@@ -1304,7 +1304,7 @@
                 <button type="button" class="info-trigger" data-info="payments" aria-label="Пояснення">i</button>
             </p>
             ${refunded > 0 ? `<p class="paybar-note">+ ${amount(refunded)} ₴ — гроші на матеріал</p>` : ''}
-            ${toActs > 0 ? `<p class="paybar-note">${amount(toActs)} ₴ із грошей на матеріал зараховано в оплату актів</p>` : ''}
+            ${toActs > 0 ? `<p class="paybar-note">${amount(toActs)} ₴ із грошей на матеріал зараховано в оплату за договором</p>` : ''}
             <div class="paybar">
                 <div class="paybar-fill${pct >= 100 ? ' complete' : ''}" style="width:${barWidth}%${pct >= 100 || barWidth === 0 ? '' : `;background-size:${(100 / barWidth) * 100}% 100%`}"></div>
             </div>
@@ -1932,15 +1932,38 @@
     function renderAct(a) {
         closeInfoPopover();
         const signed = a.status === 'SIGNED';
-        const rows = (a.items || []).map((it, i) => `
+        // Grouped by estimate, the same shape as the act PDF (WorkActPdfService.addItemsTable): a
+        // «Кошторис: …» header over each estimate's lines when the act draws on more than one, and the
+        // off-estimate works last under their own header. Numbering runs through the whole act.
+        const groups = new Map();
+        const extra = [];
+        for (const it of (a.items || [])) {
+            if (!it.estimateName) { extra.push(it); continue; }
+            if (!groups.has(it.estimateName)) groups.set(it.estimateName, []);
+            groups.get(it.estimateName).push(it);
+        }
+        const multiEstimate = groups.size > 1;
+        let n = 0;
+        const groupRow = (title) => `
+            <tr><td colspan="6" style="background:var(--paper);font-weight:600;padding-top:10px">${escapeHtml(title)}</td></tr>`;
+        const lineRow = (it) => `
             <tr>
-                <td style="text-align:right;color:var(--muted)">${i + 1}</td>
-                <td>${escapeHtml(it.name)}${it.estimateName ? `<div style="font-size:12px;color:var(--muted)">${escapeHtml(it.estimateName)}</div>` : ''}</td>
+                <td style="text-align:right;color:var(--muted)">${++n}</td>
+                <td>${escapeHtml(it.name)}</td>
                 <td style="text-align:center;white-space:nowrap">${escapeHtml(it.unit)}</td>
                 <td style="text-align:right;white-space:nowrap">${amount(it.quantity)}</td>
                 <td style="text-align:right;white-space:nowrap">${amount(it.unitPrice)}</td>
                 <td style="text-align:right;white-space:nowrap">${amount(it.lineTotal)}</td>
-            </tr>`).join('');
+            </tr>`;
+        let rows = '';
+        for (const [name, lines] of groups) {
+            if (multiEstimate) rows += groupRow(`Кошторис: ${name}`);
+            rows += lines.map(lineRow).join('');
+        }
+        if (extra.length) {
+            rows += groupRow('Додаткові роботи (не передбачені кошторисом)');
+            rows += extra.map(lineRow).join('');
+        }
         const advanceRow = a.advanceOffset && Number(a.advanceOffset) > 0
             ? `<div style="display:flex;justify-content:space-between"><span>Зараховано авансу</span><span>− ${money(a.advanceOffset)}</span></div>` : '';
         // Receipts & invoices the master re-bills — a row per receipt with the amount and, when

@@ -21,6 +21,10 @@ public interface WorkActRepository extends JpaRepository<WorkAct, UUID> {
     /** Acts of an object, newest first (by document date, then creation). */
     List<WorkAct> findByProjectIdOrderByIssuedAtDescCreatedAtDesc(UUID projectId);
 
+    /** The object's acts of one kind and status — the SIGNED FINAL act a reopened object turns
+     *  interim (iteration-final-act). */
+    List<WorkAct> findByProjectIdAndKindAndStatus(UUID projectId, WorkActKind kind, WorkActStatus status);
+
     /**
      * Whether a SIGNED act created this estimate as its ADDENDUM rollup (B-58). An ADDENDUM holds
      * the act's off-estimate works, so no act line ever points AT it — {@code

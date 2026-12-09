@@ -50,6 +50,7 @@ class ObjectExpenseServiceTest {
     @Mock UserRepository userRepository;
     @Mock PaymentService paymentService;
     @Mock WorkActItemRepository workActItemRepository;
+    @Mock com.majstr.backend.repository.EstimateItemManualCloseRepository manualCloseRepository;
     @Mock WorkActReceiptRepository workActReceiptRepository;
     @Mock PaymentReceiptRepository paymentReceiptRepository;
     @Mock ProjectReceiptRepository projectReceiptRepository;
@@ -61,7 +62,7 @@ class ObjectExpenseServiceTest {
 
     private ObjectExpenseService service() {
         return new ObjectExpenseService(expenseRepository, estimateRepository, estimateItemRepository, projectService,
-                userRepository, featureGuard, paymentService, workActItemRepository, workActReceiptRepository,
+                userRepository, featureGuard, paymentService, workActItemRepository, manualCloseRepository, workActReceiptRepository,
                 paymentReceiptRepository, projectReceiptRepository, refundCalculator, reopenGuard);
     }
 
@@ -205,7 +206,7 @@ class ObjectExpenseServiceTest {
         given(expenseRepository.save(any(ObjectExpense.class))).willAnswer(i -> i.getArgument(0));
 
         ExpenseResponse res = service().add(object, owner,
-                new ExpenseRequest(new BigDecimal("450.00"), ExpenseCategory.MATERIALS, "  клей  ", null));
+                new ExpenseRequest(new BigDecimal("450.00"), ExpenseCategory.MATERIALS, "  клей  ", null, null));
 
         assertThat(res.amount()).isEqualByComparingTo("450.00");
         assertThat(res.category()).isEqualTo(ExpenseCategory.MATERIALS);
@@ -260,7 +261,7 @@ class ObjectExpenseServiceTest {
                 .category(ExpenseCategory.MATERIALS).source(ExpenseSource.MANUAL).build()));
 
         var resp = service().add(objectId, ownerId,
-                new ExpenseRequest(new BigDecimal("450.00"), ExpenseCategory.MATERIALS, null, null),
+                new ExpenseRequest(new BigDecimal("450.00"), ExpenseCategory.MATERIALS, null, null, null),
                 clientId);
 
         assertThat(resp.id()).isEqualTo(clientId);
@@ -304,7 +305,7 @@ class ObjectExpenseServiceTest {
         assertThatThrownBy(() -> service().delete(objectId, expenseId, ownerId))
                 .isInstanceOf(ExpenseLinkedToReceiptException.class);
         assertThatThrownBy(() -> service().update(objectId, expenseId, ownerId,
-                new ExpenseRequest(new BigDecimal("99.00"), ExpenseCategory.MATERIALS, null, null)))
+                new ExpenseRequest(new BigDecimal("99.00"), ExpenseCategory.MATERIALS, null, null, null)))
                 .isInstanceOf(ExpenseLinkedToReceiptException.class);
 
         verify(expenseRepository, never()).delete(any(ObjectExpense.class));

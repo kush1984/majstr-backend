@@ -22,5 +22,7 @@ public record ExpenseRequest(
         @Digits(integer = 13, fraction = 2) BigDecimal amount,
         @NotNull ExpenseCategory category,
         @Size(max = 500) String note,
-        LocalDate spentAt
+        LocalDate spentAt,
+        /** «Клієнт поверне» (V237) — MATERIALS only; null = false on create, keep on update. */
+        Boolean clientRepays
 ) {}

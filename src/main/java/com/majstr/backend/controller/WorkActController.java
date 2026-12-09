@@ -155,6 +155,14 @@ public class WorkActController {
         return workActService.changeStatus(id, req.status(), principal.id());
     }
 
+    @Operation(summary = "Make a SIGNED FINAL act interim (the object reopens; the signed document is unchanged)",
+            description = "409 WORK_ACT_NOT_FINAL unless the act is FINAL and SIGNED.")
+    @PostMapping("/api/acts/{id}/make-interim")
+    public WorkActResponse makeInterim(@PathVariable UUID id,
+                                       @AuthenticationPrincipal UserPrincipal principal) {
+        return workActService.makeInterim(id, principal.id());
+    }
+
     @Operation(summary = "Download the act as a PDF")
     @GetMapping(value = "/api/acts/{id}/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
     public ResponseEntity<byte[]> pdf(@PathVariable UUID id,

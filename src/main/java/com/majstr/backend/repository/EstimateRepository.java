@@ -306,6 +306,35 @@ public interface EstimateRepository extends JpaRepository<Estimate, UUID> {
     BigDecimal sumIncomeCounted(@Param("projectId") UUID projectId);
 
     /**
+     * The MATERIAL the contract itself bills (material-money fix, 2026-12-09): Σ of the MATERIAL lines
+     * of the object's SIGNED ∧ counted estimates — the master buys it with his own money and the client
+     * pays for it as part of the deal. The client's «на матеріал» money covers it after the till
+     * receipts and the act receipts ({@code MaterialRefundSplit}). ADDENDUM rollups are left out: their
+     * material lines ARE the act receipts, already counted there.
+     */
+    @Query(value = """
+            SELECT COALESCE(SUM(i.line_total), 0)
+            FROM estimates e JOIN estimate_items i ON i.estimate_id = e.id
+            WHERE e.project_id = :projectId AND e.count_in_economy = true AND e.status = 'SIGNED'
+              AND e.kind <> 'ADDENDUM' AND i.type = 'MATERIAL'
+            """, nativeQuery = true)
+    BigDecimal sumContractMaterials(@Param("projectId") UUID projectId);
+
+    /** {@link #sumContractMaterials} for every object of one owner ({@code projectId} null) or one
+     *  of them. Rows: {@code [project_id (UUID), materials (BigDecimal)]}. */
+    @Query(value = """
+            SELECT e.project_id, COALESCE(SUM(i.line_total), 0)
+            FROM estimates e JOIN estimate_items i ON i.estimate_id = e.id
+            JOIN projects p ON p.id = e.project_id
+            WHERE p.owner_id = :ownerId AND (CAST(:projectId AS uuid) IS NULL OR e.project_id = :projectId)
+              AND (CAST(:projectId AS uuid) IS NOT NULL OR NOT p.sample)
+              AND e.count_in_economy = true AND e.status = 'SIGNED'
+              AND e.kind <> 'ADDENDUM' AND i.type = 'MATERIAL'
+            GROUP BY e.project_id
+            """, nativeQuery = true)
+    List<Object[]> sumContractMaterialsByOwner(@Param("ownerId") UUID ownerId, @Param("projectId") UUID projectId);
+
+    /**
      * «За договором» <b>as it stood at a moment in time</b> — the contract an act that was signed
      * back then was measured against (review B-77).
      *

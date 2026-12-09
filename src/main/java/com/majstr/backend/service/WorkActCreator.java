@@ -77,7 +77,9 @@ class WorkActCreator {
                 .filter(a -> a.getStatus() == WorkActStatus.DRAFT || a.getStatus() == WorkActStatus.SENT)
                 .findFirst()
                 .ifPresent(open -> { throw new WorkActOpenException(open.getNumber()); });
-        if (acts.stream().anyMatch(a -> a.getKind() == WorkActKind.FINAL)) {
+        // Only a SIGNED FINAL act closes the object — the same rule as ActFinalGuard. A FINAL act the
+        // client REJECTED used to block every new act forever; a DRAFT/SENT one is the open act above.
+        if (acts.stream().anyMatch(a -> a.getKind() == WorkActKind.FINAL && a.getStatus() == WorkActStatus.SIGNED)) {
             throw new WorkActConflictException("error.work-act.final-exists", "WORK_ACT_FINAL_EXISTS");
         }
 

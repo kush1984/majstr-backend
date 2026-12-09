@@ -38,6 +38,10 @@ class CashFlowIntegrationTest extends IntegrationTestBase {
     @Autowired JdbcTemplate jdbc;
     @Autowired CashFlowService cashService;
     @Autowired ProjectReceiptService projectReceiptService;
+    @Autowired com.majstr.backend.service.ObjectExpenseService objectExpenseService;
+    @Autowired com.majstr.backend.repository.EstimateRepository estimateRepository;
+    @Autowired com.majstr.backend.repository.EstimateItemRepository estimateItemRepository;
+    @Autowired com.majstr.backend.repository.ProjectRepository projectRepository;
 
     private UUID ownerId;
     private UUID projectId;
@@ -514,6 +518,72 @@ class CashFlowIntegrationTest extends IntegrationTestBase {
         assertThat(money.expense()).isEqualByComparingTo("12151.72");
         assertThat(money.entries()).filteredOn(e -> e.clientShare() != null).singleElement()
                 .satisfies(e -> assertThat(e.clientShare()).isEqualByComparingTo("4236.28"));
+    }
+
+    /**
+     * The prod master (2026-12-09, screen1.png): the signed estimate bills 219 624 ₴ of work and
+     * 85 000 ₴ of MATERIAL lines he bought with his own money. The client paid 184 834 ₴ for the work
+     * and 85 000 ₴ «на матеріал». That last payment sat as «лишилось з грошей клієнта 85 000» while the
+     * contract said «Заборгованість замовника 85 000». It pays the estimate's materials: nothing is
+     * owed, nothing is left over, and his material purchase is not his own spending.
+     */
+    @Test
+    void materialMoneyPaysTheSignedEstimatesOwnMaterialLines() {
+        LocalDate day = LocalDate.now(com.majstr.backend.config.LocalizationConfig.ZONE);
+        var project = projectRepository.findById(projectId).orElseThrow();
+        var est = estimateRepository.save(com.majstr.backend.entity.Estimate.builder()
+                .project(project).status(com.majstr.backend.entity.EstimateStatus.SIGNED).countInEconomy(true).build());
+        line(est, com.majstr.backend.entity.ItemType.WORK, "Роботи", "219624.00", 0);
+        line(est, com.majstr.backend.entity.ItemType.MATERIAL, "Матеріали", "85000.00", 1);
+        insertReceipt("184834.00", day, false);
+        insertReceipt("85000.00", day, true);
+        insertExpense("85000.00", day);
+
+        com.majstr.backend.dto.ObjectMoneyResponse money = cashService.objectMoney(ownerId, projectId);
+        assertThat(money.materials().toActs()).isEqualByComparingTo("85000.00");
+        assertThat(money.materials().outstanding()).isEqualByComparingTo("0.00");
+        assertThat(money.expense()).isEqualByComparingTo("0.00");
+        var acts = objectExpenseService.economy(projectId, ownerId).acts();
+        assertThat(acts.contracted()).isEqualByComparingTo("304624.00");
+        assertThat(acts.received()).isEqualByComparingTo("269834.00");
+    }
+
+    /**
+     * The owner (2026-12-09): an expense «за матеріал» bought for the client outside the estimate took
+     * it from the master's own money. Marked «клієнт поверне» (V237) it is the client's debt instead:
+     * out of «Витрачено», owed for material until his «на матеріал» money covers it.
+     */
+    @Test
+    void anExpenseTheClientRepaysIsHisDebt_notTheMastersSpending() {
+        LocalDate day = LocalDate.now(com.majstr.backend.config.LocalizationConfig.ZONE);
+        UUID expense = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO object_expenses (id, object_id, category, source, amount, spent_at, client_repays)
+                VALUES (?, ?, 'MATERIALS', 'MANUAL', 3000.00, ?, TRUE)
+                """, expense, projectId, day);
+
+        com.majstr.backend.dto.ObjectMoneyResponse owed = cashService.objectMoney(ownerId, projectId);
+        assertThat(owed.expense()).isEqualByComparingTo("0.00");
+        assertThat(owed.materials().outstanding()).isEqualByComparingTo("3000.00");
+        assertThat(owed.entries()).filteredOn(e -> e.id().equals(expense)).singleElement()
+                .satisfies(e -> assertThat(e.clientMaterial()).isTrue());
+
+        insertReceipt("3000.00", day, true);
+        assertThat(cashService.objectMoney(ownerId, projectId).materials().outstanding()).isEqualByComparingTo("0.00");
+        // The database keeps the flag to material bought by hand.
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> jdbc.update("""
+                INSERT INTO object_expenses (id, object_id, category, source, amount, spent_at, client_repays)
+                VALUES (?, ?, 'LABOR', 'MANUAL', 100.00, ?, TRUE)
+                """, UUID.randomUUID(), projectId, day))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+
+    private void line(com.majstr.backend.entity.Estimate est, com.majstr.backend.entity.ItemType type,
+                      String name, String total, int order) {
+        estimateItemRepository.save(com.majstr.backend.entity.EstimateItem.builder()
+                .estimate(est).type(type).name(name).unit(com.majstr.backend.entity.Unit.PIECE)
+                .quantity(BigDecimal.ONE.setScale(3)).unitPrice(new BigDecimal(total))
+                .lineTotal(new BigDecimal(total)).sortOrder(order).build());
     }
 
     /** An act that posts its receipts as expenses: the share lands on the posted row (V184 link). */

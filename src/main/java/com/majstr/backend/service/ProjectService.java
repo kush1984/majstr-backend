@@ -9,6 +9,9 @@ import com.majstr.backend.entity.Project;
 import com.majstr.backend.entity.ProjectPhoto;
 import com.majstr.backend.entity.ProjectStatus;
 import com.majstr.backend.entity.User;
+import com.majstr.backend.entity.WorkAct;
+import com.majstr.backend.entity.WorkActKind;
+import com.majstr.backend.entity.WorkActStatus;
 import com.majstr.backend.exception.ObjectUnlockException;
 import com.majstr.backend.exception.ResourceNotFoundException;
 import com.majstr.backend.feature.Limit;
@@ -26,6 +29,7 @@ import com.majstr.backend.repository.ShoppingListItemRepository;
 import com.majstr.backend.repository.ShoppingListRepository;
 import com.majstr.backend.repository.UserRepository;
 import com.majstr.backend.repository.WorkActReceiptRepository;
+import com.majstr.backend.repository.WorkActRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
@@ -59,6 +63,7 @@ public class ProjectService {
     private final ProjectReceiptRepository projectReceiptRepository;
     private final ProjectMessageFileRepository messageFileRepository;
     private final WorkActReceiptRepository workActReceiptRepository;
+    private final WorkActRepository workActRepository;
     private final ProjectDeleteGuard deleteGuard;
     private final StorageCleanup cleanup;
     private final SignedDocumentRepository signedDocumentRepository;
@@ -177,6 +182,7 @@ public class ProjectService {
     @Transactional
     public ProjectResponse updateStatus(UUID id, ProjectStatus status, UUID ownerId) {
         Project project = loadOwned(id, ownerId);
+        applyFinalActRevert(project, status);
         applyCompletedAt(project, status);
         project.setStatus(status);
         applyShoppingListArchive(project, status);
@@ -322,6 +328,25 @@ public class ProjectService {
     private void applyShoppingListArchive(Project project, ProjectStatus newStatus) {
         boolean terminal = newStatus == ProjectStatus.COMPLETED || newStatus == ProjectStatus.CANCELLED;
         shoppingListRepository.updateArchivedAt(project.getId(), terminal ? Instant.now() : null);
+    }
+
+    /**
+     * An object taken back to work out of «Завершено» stops being closed by its підсумковий акт
+     * (iteration-final-act, owner 2026-12-09): forgotten work or an extra job needs new acts, and a
+     * SIGNED FINAL act refuses every one. The act becomes interim exactly as «Зробити проміжним» does
+     * it — the signed snapshot, doc_hash and stamped PDF stay what the client signed. The PWA says so
+     * in the confirmation before the tap.
+     */
+    private void applyFinalActRevert(Project project, ProjectStatus newStatus) {
+        if (project.getStatus() != ProjectStatus.COMPLETED || newStatus == ProjectStatus.COMPLETED) {
+            return;
+        }
+        Instant now = Instant.now();
+        for (WorkAct act : workActRepository.findByProjectIdAndKindAndStatus(
+                project.getId(), WorkActKind.FINAL, WorkActStatus.SIGNED)) {
+            act.setKind(WorkActKind.INTERIM);
+            act.setFinalRevertedAt(now);
+        }
     }
 
     private static void applyCompletedAt(Project project, ProjectStatus newStatus) {

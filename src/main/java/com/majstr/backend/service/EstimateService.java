@@ -39,6 +39,7 @@ import com.majstr.backend.feature.LimitService;
 import com.majstr.backend.feature.ObjectWriteGuard;
 import com.majstr.backend.repository.SignedDocumentRepository;
 import com.majstr.backend.repository.CatalogItemRepository;
+import com.majstr.backend.repository.EstimateItemManualCloseRepository;
 import com.majstr.backend.repository.EstimateItemRepository;
 import com.majstr.backend.repository.EstimateRepository;
 import com.majstr.backend.repository.PhotoMarkupRepository;
@@ -96,6 +97,7 @@ public class EstimateService {
     private final EstimateRepository estimateRepository;
     private final EstimateItemRepository itemRepository;
     private final WorkActItemRepository workActItemRepository;
+    private final EstimateItemManualCloseRepository manualCloseRepository;
     private final WorkActRepository workActRepository;
     private final ReopenGuard reopenGuard;
     private final ProjectService projectService;
@@ -729,6 +731,9 @@ public class EstimateService {
      */
     void applyReopen(Estimate estimate, UUID reopenedBy) {
         estimate.setStatus(EstimateStatus.DRAFT);
+        // «Закрити позиції» marks were made against the signed quantities (V236); the next signature
+        // is a new contract, so they go with this one.
+        manualCloseRepository.deleteByEstimate(estimate.getId());
         // The signature's snapshot stays as history (B-76); the estimate just stops being it.
         estimate.setSignedDocumentId(null);
         estimate.setSignedAt(null);
@@ -1783,8 +1788,13 @@ public class EstimateService {
         Map<UUID, BigDecimal> closedByActs = estimate.getStatus() == EstimateStatus.SIGNED
                 ? signedActClosedByItem(estimate.getProject().getId())
                 : new HashMap<>();
+        Map<UUID, BigDecimal> closedManually = estimate.getStatus() == EstimateStatus.SIGNED
+                && estimate.getId() != null
+                ? manualClosedByItem(estimate.getId())
+                : new HashMap<>();
         List<EstimateItemResponse> itemDtos = items.stream()
-                .map(item -> EstimateItemResponse.from(item, closedByActs.get(item.getId())))
+                .map(item -> EstimateItemResponse.from(item, closedByActs.get(item.getId()),
+                        closedManually.get(item.getId())))
                 .toList();
         // Amounts are already rounded per line, so subtotals add up to the total exactly — the
         // arithmetic a master can check by hand.
@@ -1867,6 +1877,15 @@ public class EstimateService {
     private Map<UUID, BigDecimal> signedBilledByItem(UUID projectId) {
         Map<UUID, BigDecimal> byItem = new HashMap<>();
         for (Object[] row : workActItemRepository.sumSignedLineTotalsByEstimateItem(projectId)) {
+            byItem.put((UUID) row[0], (BigDecimal) row[1]);
+        }
+        return byItem;
+    }
+
+    /** The master's own «Закрити позиції» marks on one estimate's lines (V236). */
+    private Map<UUID, BigDecimal> manualClosedByItem(UUID estimateId) {
+        Map<UUID, BigDecimal> byItem = new HashMap<>();
+        for (Object[] row : manualCloseRepository.findQuantitiesByEstimate(estimateId)) {
             byItem.put((UUID) row[0], (BigDecimal) row[1]);
         }
         return byItem;
