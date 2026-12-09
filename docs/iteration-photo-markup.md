@@ -431,3 +431,31 @@ precision aid; it does not describe the keypad's size, so the layout below is ou
   not the topmost — at full view a tap on a socket picked the dimension drawn later below it.
 - Looked at at 375 px with touch events: a picked point leaves the photo where it was; the bottom
   dimension's keypad opens and the line sits above it; `markupScene.test.ts` +1 (nearest wins).
+
+## Redesign: armed-for-one tools, a drawn stroke, a crosshair (2026-12-09, PWA 1.104.0)
+
+Owner: «я прям капець не можу нічого розмітити, щось тикаю пальцями, воно мені ставить якісь точки
+незрозумілі, я їх потім не можу потягнути» — then «досліди, як це робиться в різних застосунках… робимо
+зразу всі 5 пунктів». Research (ImageMeter, Photo Measures, magicplan, Leica DISTO Plan, Procore, Autodesk,
+iOS Markup, Google/Apple measure, the Shift loupe study): `C:\Work\MajstrDocs\Розмітка — дослідження UX
+інших застосунків.md`. How-to video recorded from the app: `C:\Work\MajstrDocs\Розмітка на фото — як працює.mp4`.
+
+1. **A tool is armed for ONE element** (`EditorState.armed`). The editor opens in VIEW: a tap picks an element
+   (its number opens its panel) or lets it go — it never places. A dimension / opening disarms after it is
+   drawn (its keypad open); «Наступний» re-arms. A big «＋ <last tool>» re-arms in VIEW (ImageMeter's «Add»).
+   Tapping the armed tool's button puts it down (`disarm`).
+2. **A size is ONE stroke**: press = first end, drag = dashed line, release = second end → keypad. A tap
+   without moving still works as tap → tap. One finger on the photo otherwise pans; the 300 ms hold mode is gone.
+3. **The loupe sits ABOVE the finger** (~64 px over it; near the top edge, to the side away from the finger),
+   shown while drawing, while dragging an end and while moving a pending start — never while panning.
+4. **Only the SELECTED element's ends move**, with screen-size rings (`HANDLE_PX` 22, grab radius +8 px),
+   whatever the zoom. A moved end **snaps** to the nearest end / corner / point of another element within a
+   finger (`nearestEnd`) with a 12 ms vibration when it catches; a dimension still snaps level/plumb.
+5. **Points, route corners and labels go at a CROSSHAIR** in the middle of the visible photo, by a button
+   («＋ Поставити: Розетка», «＋ Початок траси / Поворот», «＋ Підпис тут»); the finger moves the photo under
+   it. These tools stay armed (no tap can place) until «Готово»; a route ends with «✓ Завершити».
+- Reducer: `placeAt`, `routeAdd`, `disarm`; `tap` places only with a size/opening armed. Tests rewritten for
+  the new model (`editorState.test.ts`, `markupRoute.test.ts`). Looked at at 375 px with touch events.
+- Also fixed: 1.103.0 shipped two `economy.overpaid` keys — the economy showed «Переплата: {{amount}}» as
+  the overpayment label. The new one is `economy.overpaidLine`; `src/locales/duplicateKeys.test.ts` fails on
+  any key written twice in one object (proved against the 1.103.0 file).
