@@ -99,7 +99,11 @@ public class PaymentService {
                 .id(requestedId).project(object).amount(req.amount())
                 .receivedAt(req.receivedAt()).materialRefund(req.materialRefund())
                 .label(requireLabel(req.label())).build();
-        return List.of(PaymentReceiptResponse.from(receiptRepository.save(receipt)));
+        PaymentReceiptResponse saved = PaymentReceiptResponse.from(receiptRepository.save(receipt));
+        receiptRepository.flush();
+        // The payment that clears the debt completes an object «Очікує оплату» (V238).
+        projectService.settleIfPaid(objectId);
+        return List.of(saved);
     }
 
     /** Amount/date/label. A receipt recorded against an old plan stage keeps the stage's name — it
@@ -120,6 +124,8 @@ public class PaymentService {
         if (req.materialRefund() != null) {
             receipt.setMaterialRefund(req.materialRefund());
         }
+        receiptRepository.flush();
+        projectService.settleIfPaid(objectId);
         return PaymentReceiptResponse.from(receipt);
     }
 

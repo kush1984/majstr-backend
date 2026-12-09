@@ -23,7 +23,9 @@ public enum ObjectStage {
     PENDING_SIGNATURE,
     IN_PROGRESS,
     COMPLETED,
-    CANCELLED;
+    CANCELLED,
+    /** Work closed, money still owed (V238) — stored as {@link ProjectStatus#AWAITING_PAYMENT}. */
+    AWAITING_PAYMENT;
 
     /**
      * @param status      the object's own (now largely vestigial) status — only {@code CANCELLED}
@@ -36,6 +38,9 @@ public enum ObjectStage {
                                       boolean hasSigned, boolean hasSent) {
         if (status == ProjectStatus.CANCELLED) {
             return CANCELLED;
+        }
+        if (status == ProjectStatus.AWAITING_PAYMENT) {
+            return AWAITING_PAYMENT;
         }
         if (completedAt != null) {
             return COMPLETED;

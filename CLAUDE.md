@@ -13,7 +13,7 @@ title — read the twin before changing what a bullet guards); per-area narrativ
 - **Stack pinned:** Spring Boot 4 / Java 21 / PostgreSQL 17 + Flyway / Jackson 3 (`tools.jackson.*`). Don't bump without reason.
 - **Secrets from env only** (`JWT_SECRET` has no default). **English only** in code, comments, SQL, docs.
 - **Layering** `controller → service → repository`; controllers return DTOs; `passwordHash` never leaves.
-- **Schema = Flyway only** (`ddl-auto: validate`). New `V<N>__…sql`, **latest is V237** (V183, V185 skipped);
+- **Schema = Flyway only** (`ddl-auto: validate`). New `V<N>__…sql`, **latest is V238** (V183, V185 skipped);
   never edit an applied migration; a self-check `RAISE EXCEPTION`s only about its own work, else `WARNING`.
 - **Tests + green `./gradlew build` before any push** (Claude runs it; Docker must be up). Controller tests =
   Mockito standalone; DB/filters = `…IntegrationTest` on Testcontainers.
@@ -48,6 +48,7 @@ One line per invariant; the reasoning is in the twin in docs/architecture-index-
 - **Login rate limit** — `CachedBodyHttpServletRequest`, key `email|ip`, in-memory single-node; all limiters share `BucketRegistry<K>` (idle entries dropped).
 - **Signed estimates are immutable** — mutate/delete → 409 `ESTIMATE_SIGNED`; `requireNotSigned` guards all write paths; signing a duplicate un-counts the parent (`superseded_by_estimate_id`, V95), never reopens it; the owner's «Перевідкрити для змін» is back in the UI (2026-11-23) — client re-signs, payments stay on the object, any act not REJECTED refuses it; `ReopenGuard` is the one rule, also sent as `reopenBlock` on the estimate and its economy panel so the app says why before the tap.
 - **Work acts (`work_act`/`work_act_item`, V104)** — frozen line copies; one open act per object, a FINAL act closes it; numbering continuous per master (`WorkActCreator` retries); progress = Σ SIGNED acts; off-estimate lines → ADDENDUM; `persist()` is the one door.
+- **«Очікує оплату» (V238)** — a completion with money owed (`ClientDebtCalculator.owes` > 0: contract − work paid + material owed) stores `AWAITING_PAYMENT`, not COMPLETED; `ProjectService.settleIfPaid` after every payment add/edit completes it at `owes <= 0`; `clientOwes` is read only for those objects.
 - **A FINAL act closes nothing that is still open (V236, iteration-final-act)** — `ActFinalGuard.requireNothingLeftOpen` at publish + paper signature (409 `WORK_ACT_FINAL_OPEN`); only a SIGNED FINAL blocks new acts; its signature completes the object (`FinalActCompletion`); «Зробити проміжним» / leaving COMPLETED turns it INTERIM — snapshot and `doc_hash` untouched; «Закрити позиції» (`estimate_item_manual_close`) counts in `ActLineBinder.closedDone`, progress, the chip and `acceptedManually` — never in `cumulative_before` or any client surface.
 - **Act portal (`ShareLinkKind.ACT`, `?a=`, V105)** — one link = one act; only SENT/SIGNED served; signing freezes a snapshot (`doc_hash`); wording «Підтвердити приймання робіт».
 - **Works axis in economy (FREE-visible)** — «Прийнято актами» ⊆ «За договором»: both sums take SIGNED ∧ `count_in_economy` estimates PLUS `estimate_id IS NULL` lines — never drop either filter.

@@ -60,6 +60,7 @@ class FinalActIntegrationTest extends IntegrationTestBase {
     @Autowired EstimateRepository estimateRepository;
     @Autowired EstimateItemRepository estimateItemRepository;
     @Autowired WorkActRepository workActRepository;
+    @Autowired com.majstr.backend.service.PaymentService paymentService;
 
     @Test
     void finalAct_isRefusedWhileAnotherEstimateIsStillOpen() throws Exception {
@@ -85,6 +86,7 @@ class FinalActIntegrationTest extends IntegrationTestBase {
         User owner = newOwner();
         Project p = newProject(owner);
         Estimate a = signedEstimateWithLine(p, "Штукатурка", "100.000", "145.00");
+        pay(p, owner, "14500.00"); // paid in full — nothing owed, so it completes (V238)
 
         WorkActResponse fin = create(p, owner, WorkActKind.FINAL);
         setSingleLine(fin.id(), owner, a, lineOf(a), "100.000");
@@ -229,6 +231,7 @@ class FinalActIntegrationTest extends IntegrationTestBase {
         Project p = newProject(owner);
         Estimate a = signedEstimateWithLine(p, "Штукатурка", "100.000", "145.00");
         Estimate b = signedEstimateWithLine(p, "Плитка", "20.000", "600.00");
+        pay(p, owner, "26500.00");
         manualCloseService.save(b.getId(), new EstimateManualCloseRequest(List.of(
                 new EstimateManualCloseRequest.Line(lineOf(b), new BigDecimal("20")))), owner.getId());
 
@@ -251,6 +254,53 @@ class FinalActIntegrationTest extends IntegrationTestBase {
                 .hasMessage("error.manual-close.not-closeable");
     }
 
+    @Test
+    void aFinalActWithMoneyOwed_waitsForPayment_andTheClearingPaymentCompletesIt() throws Exception {
+        // V238, the master's prod case: closed objects with money still owed nobody looked at again.
+        User owner = newOwner();
+        Project p = newProject(owner);
+        Estimate a = signedEstimateWithLine(p, "Штукатурка", "100.000", "145.00"); // 14 500
+        paymentService.addReceipt(p.getId(), owner.getId(), new com.majstr.backend.dto.PaymentReceiptRequest(
+                "Аванс", new BigDecimal("10000.00"), LocalDate.now(), false), null);
+
+        WorkActResponse fin = create(p, owner, WorkActKind.FINAL);
+        setSingleLine(fin.id(), owner, a, lineOf(a), "100.000");
+        workActService.signOffline(fin.id(), new WorkActSignOfflineRequest("Клієнт"), owner.getId());
+
+        Project waiting = projectRepository.findById(p.getId()).orElseThrow();
+        assertThat(waiting.getStatus()).isEqualTo(ProjectStatus.AWAITING_PAYMENT);
+        assertThat(waiting.getCompletedAt()).isNull();
+        assertThat(projectService.get(p.getId(), owner.getId()).clientOwes()).isEqualByComparingTo("4500.00");
+
+        // Part of it: still waiting.
+        paymentService.addReceipt(p.getId(), owner.getId(), new com.majstr.backend.dto.PaymentReceiptRequest(
+                "Доплата", new BigDecimal("4000.00"), LocalDate.now(), false), null);
+        assertThat(projectRepository.findById(p.getId()).orElseThrow().getStatus()).isEqualTo(ProjectStatus.AWAITING_PAYMENT);
+
+        // 600 for 500 owed — an overpayment completes it too.
+        paymentService.addReceipt(p.getId(), owner.getId(), new com.majstr.backend.dto.PaymentReceiptRequest(
+                "Решта", new BigDecimal("600.00"), LocalDate.now(), false), null);
+        Project done = projectRepository.findById(p.getId()).orElseThrow();
+        assertThat(done.getStatus()).isEqualTo(ProjectStatus.COMPLETED);
+        assertThat(done.getCompletedAt()).isNotNull();
+    }
+
+    @Test
+    void takingAnObjectWaitingForPaymentBackToWork_turnsItsFinalActInterim() throws Exception {
+        User owner = newOwner();
+        Project p = newProject(owner);
+        Estimate a = signedEstimateWithLine(p, "Штукатурка", "100.000", "145.00");
+        WorkActResponse fin = create(p, owner, WorkActKind.FINAL);
+        setSingleLine(fin.id(), owner, a, lineOf(a), "100.000");
+        workActService.signOffline(fin.id(), new WorkActSignOfflineRequest("Клієнт"), owner.getId());
+        assertThat(projectRepository.findById(p.getId()).orElseThrow().getStatus()).isEqualTo(ProjectStatus.AWAITING_PAYMENT);
+
+        projectService.updateStatus(p.getId(), ProjectStatus.IN_PROGRESS, owner.getId());
+
+        assertThat(workActRepository.findById(fin.id()).orElseThrow().getKind()).isEqualTo(WorkActKind.INTERIM);
+        assertThat(projectRepository.findById(p.getId()).orElseThrow().getStatus()).isEqualTo(ProjectStatus.IN_PROGRESS);
+    }
+
     // ---- fixtures ---------------------------------------------------------------
 
     private WorkActResponse create(Project p, User owner, WorkActKind kind) {
@@ -271,6 +321,11 @@ class FinalActIntegrationTest extends IntegrationTestBase {
         entity.setStatus(WorkActStatus.SENT);
         entity.setSentAt(java.time.Instant.now());
         workActRepository.save(entity);
+    }
+
+    private void pay(Project p, User owner, String amount) {
+        paymentService.addReceipt(p.getId(), owner.getId(), new com.majstr.backend.dto.PaymentReceiptRequest(
+                "Оплата", new BigDecimal(amount), LocalDate.now(), false), null);
     }
 
     private UUID lineOf(Estimate est) {

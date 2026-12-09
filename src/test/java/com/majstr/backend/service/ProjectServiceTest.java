@@ -55,6 +55,14 @@ class ProjectServiceTest {
     @Mock com.majstr.backend.feature.ObjectWriteGuard objectWriteGuard;
     // Leaving COMPLETED turns a SIGNED FINAL act interim (iteration-final-act).
     @Mock com.majstr.backend.repository.WorkActRepository workActRepository;
+    // Completing asks what the client still owes (V238); nothing, unless a test says otherwise.
+    @Mock ClientDebtCalculator debtCalculator;
+
+    @org.junit.jupiter.api.BeforeEach
+    void nothingOwed() {
+        org.mockito.Mockito.lenient().when(debtCalculator.owes(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(java.math.BigDecimal.ZERO);
+    }
     @InjectMocks ProjectService projectService;
 
     /** Every object writable unless a test says otherwise — the rule itself is ObjectWriteGuardTest's. */
@@ -90,6 +98,28 @@ class ProjectServiceTest {
         assertThat(r.completedAt()).isNotNull();
         assertThat(r.latestEstimateTotal()).isNull();
         assertThat(r.estimateStatus()).isNull();
+    }
+
+    @Test
+    void updateStatus_toCompletedWithMoneyOwed_waitsForPayment_thenThePaymentCompletesIt() {
+        // V238: a completion with money still owed parks the object; the clearing payment completes it.
+        Project p = owned(ProjectStatus.IN_PROGRESS, null);
+        given(projectRepository.findById(projectId)).willReturn(Optional.of(p));
+        given(estimateRepository.findLatestEstimateSummaries(anyCollection())).willReturn(List.of());
+        given(debtCalculator.owes(projectId)).willReturn(new java.math.BigDecimal("12500.00"));
+
+        ProjectResponse r = projectService.updateStatus(projectId, ProjectStatus.COMPLETED, ownerId);
+
+        assertThat(p.getStatus()).isEqualTo(ProjectStatus.AWAITING_PAYMENT);
+        assertThat(p.getCompletedAt()).isNull();
+        assertThat(r.stage()).isEqualTo(com.majstr.backend.entity.ObjectStage.AWAITING_PAYMENT);
+        assertThat(r.clientOwes()).isEqualByComparingTo("12500.00");
+
+        given(debtCalculator.owes(projectId)).willReturn(java.math.BigDecimal.ZERO);
+        projectService.settleIfPaid(projectId);
+
+        assertThat(p.getStatus()).isEqualTo(ProjectStatus.COMPLETED);
+        assertThat(p.getCompletedAt()).isNotNull();
     }
 
     @Test

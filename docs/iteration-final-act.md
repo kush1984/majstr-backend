@@ -108,6 +108,28 @@ money), payments 184 834 ₴ for the work + 85 000 ₴ «Отримав на м�
   `CashFlowIntegrationTest.anExpenseTheClientRepaysIsHisDebt_notTheMastersSpending` (+ the CHECK); PWA
   `ObjectEconomySection.test` (the expense is sent with `clientRepays: true`).
 
+### 6. «Очікує оплату» — completed work, money still owed (V238, PWA 1.103.0)
+A prod master: the FINAL act closed the object while the client still owed money, so he had to open every
+completed object to find who still owes. Owner's rules (2026-12-09): the object is not completed while money
+is owed; it completes by itself when it is paid; overpayment completes it too.
+- `ProjectStatus.AWAITING_PAYMENT` (V238 widens `projects_status_check`), `ObjectStage.AWAITING_PAYMENT`.
+- `ClientDebtCalculator.owes` = «За договором» − work paid (`MaterialRefundSplit.workPaid`) + material still
+  owed — the economy's own figures. Negative = an overpayment.
+- `ProjectService.updateStatus(COMPLETED)` with `owes > 0` stores AWAITING_PAYMENT instead (no `completedAt`,
+  shopping list archived) — every door: FINAL act signed (both paths), «Завершити», «Усе закрито — завершити?».
+  `settleIfPaid` (after `PaymentService.addReceipt` / `editReceipt`) completes it once `owes <= 0`. Leaving it
+  («Повернути в роботу») reverts a signed FINAL act like leaving COMPLETED does.
+- `ProjectResponse.clientOwes` — read only for an AWAITING_PAYMENT object (a few per master, not every card).
+  Dashboard «В роботі» / «Очікує» counts leave these objects out.
+- PWA: stage «Очікує оплату» (badge, `OBJECT_STAGE_VARIANT` pending), a live filter chip shown while any object
+  is in it, the card line «Клієнт винен N ₴»; `notifyAwaitingPayment` toasts «Роботи закрито, але клієнт ще
+  винен N ₴. Обʼєкт закриється сам, щойно запишете оплату.» after «Завершити» and a FINAL act signed on paper;
+  «Повернути в роботу» offered on it. Economy: «Переплата клієнта N ₴» (+ info) when paid > contract.
+- Not built (owner agreed): moving an overpayment to another object.
+- Tests: `FinalActIntegrationTest` +2 (FINAL with money owed waits → partial payment still waits → overpayment
+  completes; back to work from awaiting), two older ones now pay in full first; `ProjectServiceTest` +1;
+  PWA `ProjectCard.test` +2, `notifyAwaitingPayment.test` (2).
+
 ## Not changed / confirmed
 - «%» lines are never closed (by acts or by hand), so an object whose estimates carry «%» lines never
   reaches «Виконано» 100 % through manual marks alone — the act path has its adjustments; manual close has none.

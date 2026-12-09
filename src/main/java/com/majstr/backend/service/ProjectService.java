@@ -64,6 +64,7 @@ public class ProjectService {
     private final ProjectMessageFileRepository messageFileRepository;
     private final WorkActReceiptRepository workActReceiptRepository;
     private final WorkActRepository workActRepository;
+    private final ClientDebtCalculator debtCalculator;
     private final ProjectDeleteGuard deleteGuard;
     private final StorageCleanup cleanup;
     private final SignedDocumentRepository signedDocumentRepository;
@@ -155,8 +156,8 @@ public class ProjectService {
         Map<UUID, StageFlags> flags = loadStageFlags(projectIds);
         Predicate<Project> writable = objectWriteGuard.writableIn(projects.get(0).getOwner());
         List<ProjectResponse> all = projects.stream()
-                .map(p -> toResponse(p, summaries.get(p.getId()), unread.getOrDefault(p.getId(), 0L),
-                        flags.get(p.getId()), !writable.test(p)))
+                .map(p -> withDebt(p, toResponse(p, summaries.get(p.getId()), unread.getOrDefault(p.getId(), 0L),
+                        flags.get(p.getId()), !writable.test(p))))
                 .toList();
         return stage == null ? all : all.stream().filter(r -> r.stage() == stage).toList();
     }
@@ -182,6 +183,11 @@ public class ProjectService {
     @Transactional
     public ProjectResponse updateStatus(UUID id, ProjectStatus status, UUID ownerId) {
         Project project = loadOwned(id, ownerId);
+        // Completing with money still owed parks the object in «Очікує оплату» (V238); the payment that
+        // clears the debt completes it (settleIfPaid). The answer carries the new status and the sum.
+        if (status == ProjectStatus.COMPLETED && debtCalculator.owes(id).signum() > 0) {
+            status = ProjectStatus.AWAITING_PAYMENT;
+        }
         applyFinalActRevert(project, status);
         applyCompletedAt(project, status);
         project.setStatus(status);
@@ -326,7 +332,8 @@ public class ProjectService {
      * it. This is the single object-status hook — nothing else may set {@code archived_at}.</p>
      */
     private void applyShoppingListArchive(Project project, ProjectStatus newStatus) {
-        boolean terminal = newStatus == ProjectStatus.COMPLETED || newStatus == ProjectStatus.CANCELLED;
+        boolean terminal = newStatus == ProjectStatus.COMPLETED || newStatus == ProjectStatus.CANCELLED
+                || newStatus == ProjectStatus.AWAITING_PAYMENT;
         shoppingListRepository.updateArchivedAt(project.getId(), terminal ? Instant.now() : null);
     }
 
@@ -338,7 +345,9 @@ public class ProjectService {
      * in the confirmation before the tap.
      */
     private void applyFinalActRevert(Project project, ProjectStatus newStatus) {
-        if (project.getStatus() != ProjectStatus.COMPLETED || newStatus == ProjectStatus.COMPLETED) {
+        boolean closed = project.getStatus() == ProjectStatus.COMPLETED
+                || project.getStatus() == ProjectStatus.AWAITING_PAYMENT;
+        if (!closed || newStatus == ProjectStatus.COMPLETED || newStatus == ProjectStatus.AWAITING_PAYMENT) {
             return;
         }
         Instant now = Instant.now();
@@ -347,6 +356,20 @@ public class ProjectService {
             act.setKind(WorkActKind.INTERIM);
             act.setFinalRevertedAt(now);
         }
+    }
+
+    /**
+     * After a payment is recorded, edited or deleted: an object waiting for its money completes as soon
+     * as nothing is owed (V238) — an overpayment included. Owner-checked by the caller.
+     */
+    @Transactional
+    public void settleIfPaid(UUID projectId) {
+        projectRepository.findById(projectId).ifPresent(project -> {
+            if (project.getStatus() == ProjectStatus.AWAITING_PAYMENT && debtCalculator.owes(projectId).signum() <= 0) {
+                applyCompletedAt(project, ProjectStatus.COMPLETED);
+                project.setStatus(ProjectStatus.COMPLETED);
+            }
+        });
     }
 
     private static void applyCompletedAt(Project project, ProjectStatus newStatus) {
@@ -363,7 +386,14 @@ public class ProjectService {
         EstimateSummary summary = loadLatestEstimateSummaries(List.of(project.getId())).get(project.getId());
         long unread = messageRepository.countByProjectIdAndReadFalse(project.getId());
         StageFlags flags = loadStageFlags(List.of(project.getId())).get(project.getId());
-        return toResponse(project, summary, unread, flags, !objectWriteGuard.isWritable(project));
+        return withDebt(project, toResponse(project, summary, unread, flags, !objectWriteGuard.isWritable(project)));
+    }
+
+    /** The debt, read only for an object «Очікує оплату» (V238) — a handful per master, not every card. */
+    private ProjectResponse withDebt(Project project, ProjectResponse response) {
+        return project.getStatus() == ProjectStatus.AWAITING_PAYMENT
+                ? response.withClientOwes(debtCalculator.owes(project.getId()))
+                : response;
     }
 
     private static ProjectResponse toResponse(Project project, EstimateSummary summary, long unreadQuestions,

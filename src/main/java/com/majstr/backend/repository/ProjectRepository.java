@@ -74,7 +74,7 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
             SELECT COUNT(DISTINCT p.id)
             FROM projects p
             JOIN estimates e ON e.project_id = p.id AND e.status = 'SIGNED'
-            WHERE p.owner_id = :ownerId AND NOT p.sample AND p.status <> 'CANCELLED' AND p.completed_at IS NULL
+            WHERE p.owner_id = :ownerId AND NOT p.sample AND p.status NOT IN ('CANCELLED', 'AWAITING_PAYMENT') AND p.completed_at IS NULL
             """, nativeQuery = true)
     long countInProgressStage(@Param("ownerId") UUID ownerId);
 
@@ -86,7 +86,7 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
     @Query(value = """
             SELECT COUNT(DISTINCT p.id)
             FROM projects p
-            WHERE p.owner_id = :ownerId AND NOT p.sample AND p.status <> 'CANCELLED' AND p.completed_at IS NULL
+            WHERE p.owner_id = :ownerId AND NOT p.sample AND p.status NOT IN ('CANCELLED', 'AWAITING_PAYMENT') AND p.completed_at IS NULL
                   AND EXISTS (SELECT 1 FROM estimates e WHERE e.project_id = p.id AND e.status = 'SENT')
                   AND NOT EXISTS (SELECT 1 FROM estimates e2 WHERE e2.project_id = p.id AND e2.status = 'SIGNED')
             """, nativeQuery = true)

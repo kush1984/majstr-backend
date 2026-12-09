@@ -99,7 +99,9 @@ public class EstimateManualCloseService {
                     it.getQuantity(), byActs.get(it.getId()), manual.get(it.getId())));
         }
         boolean allClosed = !finalGuard.anythingOpen(projectId, Map.of());
-        boolean completed = estimate.getProject().getStatus() == ProjectStatus.COMPLETED;
+        // «Очікує оплату» is a completion already asked for — the work side has nothing more to offer.
+        boolean completed = estimate.getProject().getStatus() == ProjectStatus.COMPLETED
+                || estimate.getProject().getStatus() == ProjectStatus.AWAITING_PAYMENT;
         return new EstimateManualCloseResponse(projectId, estimate.getName(), out, allClosed, completed);
     }
 

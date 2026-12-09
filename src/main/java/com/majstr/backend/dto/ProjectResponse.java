@@ -41,8 +41,17 @@ public record ProjectResponse(
         boolean readOnly,
         /** Estimates ever made on this object (V39) — what the FREE per-object cap counts, deleted
          *  ones included (iteration-read-only-objects). */
-        int estimatesCreated
+        int estimatesCreated,
+        /** What the client still owes (V238) — set only on an object «Очікує оплату»; null otherwise. */
+        BigDecimal clientOwes
 ) {
+    /** This response with the debt the card shows on an object waiting for its money. */
+    public ProjectResponse withClientOwes(BigDecimal owes) {
+        return new ProjectResponse(id, name, address, status, stage, description, clientId, clientFullName,
+                latestEstimateTotal, estimateStatus, unreadQuestions, completedAt, createdAt, updatedAt, sample,
+                portalSummaryAtBottom, paid, readOnly, estimatesCreated, owes);
+    }
+
     /** Use when neither the latest-estimate summary nor the stage flags are loaded (e.g. a
      *  freshly created project, which by definition has no estimates yet). */
     public static ProjectResponse from(Project project) {
@@ -74,6 +83,7 @@ public record ProjectResponse(
                 project.getPaidAt() != null,
                 readOnly,
                 project.getEstimatesCreated()
-        );
+        ,
+                null);
     }
 }
