@@ -393,3 +393,41 @@ Choosing act photos offline.
   with every estimate signed the sheet says a new one is made for the extra works (a plain DRAFT the client
   signs on its own — no ADDENDUM).
 - **The photo tile** shows «✅ У кошторисі» / «✅ В обмірах» from `markupTaken` (this phone only).
+
+## One-finger gestures (2026-12-09, PWA 1.102.1)
+
+Owner: «не можна на екрані затиснути точку чи лінію і перенести її, воно просто нову точку ставить, так само
+не дає протягнути фото — якщо його збільшити і хочеш просвайпати в сторони, то… ставить точку або лінію».
+Before: a drag worked only on the SELECTED item's handle; every other one-finger press ended as a tap (or,
+moved, as a placement at the release point); only two fingers moved the photo.
+
+- `PhotoMarkupEditor` decides a one-finger press by what happens next (`press` gesture): it stayed within
+  `SLOP_PX` (8) → a tap, as before (place / select / open the number); it moved and started on a handle →
+  drag it (`grabTest`: a point, a label, a dimension/opening end, a route corner — selected or not; a tool
+  halfway grabs nothing); it moved off any handle quickly → **pan** the photo (never draws); it was held
+  `HOLD_MS` (300) still first → the old precise placement under the loupe.
+- `dragStart` with an `id` selects the grabbed item and puts a panel away; still ONE undo step per drag.
+- Tests: `markupScene.test.ts` (`grabTest`), `editorState.test.ts` (grab-select-undo). Looked at with real
+  touch events (CDP) at 375 px: an unselected end and point dragged, a pinch zoomed, a swipe on the zoomed
+  photo moved it and placed nothing, a tap still starts a dimension.
+- Seen, not changed: selecting an item shows the «Позначено…» bar, which shortens the canvas, and an
+  un-zoomed photo re-fits (moves ~30 px).
+
+## No jump on select, a compact keypad, the nearest item (2026-12-09, PWA 1.102.1)
+
+Owner: «оцей зсув певно не ок… коли треба ввести розмір, то вискакує панель знизу практично на весь екран,
+перекриваючи фото» — and to look at ImageMeter. Its manual (imagemeter.com/manual, dirk-farin.net manual)
+says the value is typed on a numeric keypad opened from the «?» on the line, and that snapping is the
+precision aid; it does not describe the keypad's size, so the layout below is ours.
+
+- **Overlay, not a shorter canvas:** the selected-item bar, the point / route chip rows and every panel lie
+  OVER the bottom of the photo (`overlayRef`, absolute) — the canvas never changes size, so nothing re-fits.
+- **keepVisible:** when a panel opens for an item that would sit under it, the view moves up just enough to
+  show it above the panel; when the panel closes it moves back, unless the master moved the photo meanwhile.
+- **Compact keypad:** `MarkupKeypad` is 3 rows of 4 (1 2 3 ⌫ / 4 5 6 , / 7 8 9 0), 48 px keys, with an
+  `aside` fifth column for the panel's actions («Наступний →» / «Готово», a route's «З фото» / «Готово»);
+  the opening's unit switch moved into the field row. The dimension panel went from ~420 to ~280 css px.
+- **Nearest wins:** `hitTest` now picks the NEAREST body under the finger (distance over its own reach),
+  not the topmost — at full view a tap on a socket picked the dimension drawn later below it.
+- Looked at at 375 px with touch events: a picked point leaves the photo where it was; the bottom
+  dimension's keypad opens and the line sits above it; `markupScene.test.ts` +1 (nearest wins).
