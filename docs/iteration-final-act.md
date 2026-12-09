@@ -1,6 +1,6 @@
 # Iteration: фінальний акт, акт з кошторису, «Закрити позиції» (final-act)
 
-**Status:** built and green locally, NOT committed / NOT pushed (owner: «нічого не коміть і не пушай», 2026-12-09).
+**Status:** SHIPPED 2026-12-09 — backend `d5c24ab`, PWA `a56a1c0` (gates: backend 2903 tests, PWA 2380 + e2e).
 **Migrations:** V236 (`work_act.final_reverted_at`, `estimate_item_manual_close`), V237 (`object_expenses.client_repays`).
 **PWA:** 1.101.0 → **1.102.0**.
 
