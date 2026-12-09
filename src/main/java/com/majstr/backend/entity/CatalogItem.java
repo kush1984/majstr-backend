@@ -109,8 +109,17 @@ public class CatalogItem {
     @Column(name = "own_price", nullable = false)
     private boolean ownPrice;
 
-    /** The master set this price himself — the one door for every price he writes. */
+    /** When he last set that price (V239) — a price older than the medians' window stops counting as the
+     *  market's. Null on a library price. */
+    @Column(name = "price_set_at")
+    private Instant priceSetAt;
+
+    /** The master set this price himself — the one door for every price he writes. A re-save of the same
+     *  figure does not make an old price new. */
     public void setMasterPrice(BigDecimal price) {
+        if (!ownPrice || defaultPrice == null || price == null || defaultPrice.compareTo(price) != 0) {
+            this.priceSetAt = Instant.now();
+        }
         this.defaultPrice = price;
         this.ownPrice = true;
     }

@@ -88,7 +88,7 @@ class PriceInsightAggregationIntegrationTest extends IntegrationTestBase {
         Estimate e3 = estimate(m2, EstimateStatus.SENT);
         line(e3, ItemType.WORK, Unit.M2, "Штукатурка стін", "500.00");
 
-        List<EstimateItemRepository.PerMasterPriceRow> rows = itemRepository.aggregatePerMasterWorkPrices();
+        List<EstimateItemRepository.PerMasterPriceRow> rows = itemRepository.aggregatePerMasterWorkPrices(6);
         List<EstimateItemRepository.PerMasterPriceRow> forThisWork = rows.stream()
                 .filter(r -> r.getRawKey().equals("штукатурка стін")).toList();
 
@@ -107,7 +107,7 @@ class PriceInsightAggregationIntegrationTest extends IntegrationTestBase {
         Estimate rejected = estimate(m, EstimateStatus.REJECTED);
         line(rejected, ItemType.WORK, Unit.M2, "Демонтаж унікальний рекламований", "999.00");
 
-        boolean present = itemRepository.aggregatePerMasterWorkPrices().stream()
+        boolean present = itemRepository.aggregatePerMasterWorkPrices(6).stream()
                 .anyMatch(r -> r.getRawKey().equals("демонтаж унікальний рекламований"));
 
         assertThat(present).isFalse();
@@ -124,7 +124,7 @@ class PriceInsightAggregationIntegrationTest extends IntegrationTestBase {
                 .lineTotal(new BigDecimal("15.00")).sortOrder(1).build());
         line(e, ItemType.WORK, Unit.M2, "Фільтровані матеріали унікальні", "0.00");
 
-        boolean present = itemRepository.aggregatePerMasterWorkPrices().stream()
+        boolean present = itemRepository.aggregatePerMasterWorkPrices(6).stream()
                 .anyMatch(r -> r.getRawKey().equals("фільтровані матеріали унікальні"));
 
         assertThat(present).isFalse();
@@ -136,7 +136,7 @@ class PriceInsightAggregationIntegrationTest extends IntegrationTestBase {
         Estimate e = estimate(m, EstimateStatus.SIGNED);
         line(e, ItemType.WORK, Unit.M2, "Контрольна позиція унікальна", "777.00");
 
-        boolean present = itemRepository.aggregatePerMasterWorkPrices().stream()
+        boolean present = itemRepository.aggregatePerMasterWorkPrices(6).stream()
                 .anyMatch(r -> r.getRawKey().equals("контрольна позиція унікальна"));
 
         assertThat(present).isTrue();
@@ -145,7 +145,8 @@ class PriceInsightAggregationIntegrationTest extends IntegrationTestBase {
     private void catalogRow(User owner, String name, String price, CatalogItemSource source, boolean ownPrice) {
         catalogRepository.save(CatalogItem.builder()
                 .owner(owner).name(name).type(ItemType.WORK).unit(Unit.M2)
-                .defaultPrice(new BigDecimal(price)).source(source).ownPrice(ownPrice).build());
+                .defaultPrice(new BigDecimal(price)).source(source).ownPrice(ownPrice)
+                .priceSetAt(ownPrice ? java.time.Instant.now() : null).build());
     }
 
     @Test
@@ -159,7 +160,7 @@ class PriceInsightAggregationIntegrationTest extends IntegrationTestBase {
         line(e, ItemType.WORK, Unit.M2, "Каталожна позиція унікальна", "200.00");
         catalogRow(both, "Каталожна позиція унікальна", "600.00", CatalogItemSource.LIBRARY, true);
 
-        List<EstimateItemRepository.PerMasterPriceRow> rows = itemRepository.aggregatePerMasterWorkPrices().stream()
+        List<EstimateItemRepository.PerMasterPriceRow> rows = itemRepository.aggregatePerMasterWorkPrices(6).stream()
                 .filter(r -> r.getRawKey().equals("каталожна позиція унікальна")).toList();
 
         assertThat(rows).hasSize(2); // still one row per master
@@ -174,10 +175,23 @@ class PriceInsightAggregationIntegrationTest extends IntegrationTestBase {
         User m = master("Бібліотека");
         catalogRow(m, "Бібліотечна позиція унікальна", "350.00", CatalogItemSource.LIBRARY, false);
 
-        boolean present = itemRepository.aggregatePerMasterWorkPrices().stream()
+        boolean present = itemRepository.aggregatePerMasterWorkPrices(6).stream()
                 .anyMatch(r -> r.getRawKey().equals("бібліотечна позиція унікальна"));
 
         assertThat(present).isFalse();
+    }
+
+    @Test
+    void aCatalogPriceSetLongerAgoThanTheWindow_doesNotCount() {
+        // V239 (owner, 2026-12-09): a price typed months ago and never touched is not today's market.
+        User m = master("Застиглий");
+        catalogRow(m, "Застигла позиція унікальна", "500.00", CatalogItemSource.MANUAL, true);
+        jdbc.update("UPDATE catalog_items SET price_set_at = now() - interval '3 months' WHERE owner_id = ?", m.getId());
+
+        assertThat(itemRepository.aggregatePerMasterWorkPrices(2).stream()
+                .anyMatch(r -> r.getRawKey().equals("застигла позиція унікальна"))).isFalse();
+        assertThat(itemRepository.aggregatePerMasterWorkPrices(6).stream()
+                .anyMatch(r -> r.getRawKey().equals("застигла позиція унікальна"))).isTrue();
     }
 
     @Test
@@ -191,7 +205,7 @@ class PriceInsightAggregationIntegrationTest extends IntegrationTestBase {
         line(recent, ItemType.WORK, Unit.M2, "Давня позиція унікальна", "300.00");
         jdbc.update("UPDATE estimates SET created_at = now() - interval '5 months' WHERE id = ?", recent.getId());
 
-        assertThat(itemRepository.aggregatePerMasterWorkPrices().stream()
+        assertThat(itemRepository.aggregatePerMasterWorkPrices(6).stream()
                 .filter(r -> r.getRawKey().equals("давня позиція унікальна")))
                 .singleElement()
                 .satisfies(r -> assertThat(r.getPerMasterMedianPrice()).isEqualByComparingTo("300.00"));
@@ -212,7 +226,7 @@ class PriceInsightAggregationIntegrationTest extends IntegrationTestBase {
                 .markupPercent(new BigDecimal("-10")).build());
         line(discount, ItemType.WORK, Unit.M2, "Позиція з націнкою унікальна", "90.00");
 
-        assertThat(itemRepository.aggregatePerMasterWorkPrices().stream()
+        assertThat(itemRepository.aggregatePerMasterWorkPrices(6).stream()
                 .filter(r -> r.getRawKey().equals("позиція з націнкою унікальна")))
                 .singleElement()
                 .satisfies(r -> assertThat(r.getPerMasterMedianPrice()).isEqualByComparingTo("100.00"));

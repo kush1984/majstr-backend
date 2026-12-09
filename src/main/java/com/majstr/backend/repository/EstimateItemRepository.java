@@ -3,6 +3,7 @@ package com.majstr.backend.repository;
 import com.majstr.backend.entity.EstimateItem;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
@@ -98,9 +99,12 @@ public interface EstimateItemRepository extends JpaRepository<EstimateItem, UUID
      * joins his lines as one more price, but only when {@code own_price} (typed, edited or imported):
      * a library price he never touched is OUR number, and counting it would make every median ours.
      *
-     * <p><b>Six months of estimates (owner, 2026-11-26)</b> — prices rise; a line from two years ago is
-     * not today's price. Counted from when the estimate was MADE (a typo fixed in an old one does not
-     * bring its prices back). His catalog price has no window: it is what he charges now.
+     * <p><b>A window of {@code months} (owner, 2026-11-26; shortened 2026-12-09)</b> — prices rise; masters
+     * say every month or two. Counted from when the estimate was MADE (a typo fixed in an old one does not
+     * bring its prices back), and for a catalog price from when he last SET it (V239 {@code price_set_at}) —
+     * a price typed a year ago and never touched is not today's either. {@link
+     * com.majstr.backend.service.catalog.RecentPriceRows} asks for 2 months and falls back to 6 for a
+     * position with too few masters in 2.
      *
      * <p><b>No markup copies (owner, 2026-11-26)</b> — a copy made «з націнкою» or «зі знижкою» is one
      * master's earning on top of the base price: +15 % today, +30 % tomorrow, −5 % for a friend. Counted,
@@ -125,7 +129,7 @@ public interface EstimateItemRepository extends JpaRepository<EstimateItem, UUID
                   JOIN estimates e ON e.id = ei.estimate_id
                   JOIN projects p ON p.id = e.project_id
                   WHERE e.status <> 'REJECTED'
-                    AND e.created_at >= now() - interval '6 months'
+                    AND e.created_at >= now() - make_interval(months => :months)
                     AND NOT e.crew_priced
                     AND coalesce(e.markup_percent, 0) = 0
                     AND NOT p.sample
@@ -134,18 +138,19 @@ public interface EstimateItemRepository extends JpaRepository<EstimateItem, UUID
                     AND ei.unit_price > 0
                   UNION ALL
                   SELECT ci.owner_id, ci.name, ci.category, ci.type, ci.unit,
-                         ci.default_price, ci.created_at
+                         ci.default_price, ci.price_set_at
                   FROM catalog_items ci
                   WHERE ci.own_price
+                    AND ci.price_set_at >= now() - make_interval(months => :months)
                     AND ci.type = 'WORK'
                     AND ci.unit <> 'PERCENT'
                     AND ci.default_price > 0) x
             JOIN users u ON u.id = x.owner_id
             GROUP BY x.owner_id, lower(trim(x.name)), x.type, x.unit
             """, nativeQuery = true)
-    List<PerMasterPriceRow> aggregatePerMasterWorkPrices();
+    List<PerMasterPriceRow> aggregatePerMasterWorkPrices(@Param("months") int months);
 
-    /** Projection for {@link #aggregatePerMasterWorkPrices()}. */
+    /** Projection for {@link #aggregatePerMasterWorkPrices(int)}. */
     interface PerMasterPriceRow {
         java.util.UUID getMasterId();
         String getRawKey();

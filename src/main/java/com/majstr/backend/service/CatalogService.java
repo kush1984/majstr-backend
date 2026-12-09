@@ -131,6 +131,7 @@ public class CatalogService {
                 .unit(req.unit())
                 .defaultPrice(priceOf(req))
                 .ownPrice(true)
+                .priceSetAt(java.time.Instant.now())
                 .note(EstimateLineNote.clean(req.note()))
                 // The master typed this themselves — the only rows the admin insight screens
                 // treat as evidence about what our defaults are missing.

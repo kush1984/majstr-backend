@@ -14,6 +14,7 @@ import com.majstr.backend.repository.RegionalPriceRepository;
 import com.majstr.backend.service.catalog.CatalogNameKey;
 import com.majstr.backend.service.catalog.CatalogRenames;
 import com.majstr.backend.service.catalog.PriceInsightMath;
+import com.majstr.backend.service.catalog.RecentPriceRows;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -72,6 +73,8 @@ public class RegionalPriceService {
     private final RegionalIndexRepository indexRepository;
     private final RegionalBaselineRepository baselineRepository;
     private final CatalogRenames renames;
+    // Two months when enough masters priced a position there, six otherwise (owner, 2026-12-09).
+    private final RecentPriceRows recentRows;
 
     public record RefreshSummary(int positions, int baselines, int regionsWithIndex) {
     }
@@ -87,7 +90,9 @@ public class RegionalPriceService {
         Map<GroupKey, List<PerMasterPriceRow>> groups = new LinkedHashMap<>();
         // An old library wording counts as the wording it became — the national run does the same.
         CatalogRenames.Lookup renamed = renames.load();
-        for (PerMasterPriceRow row : estimateItemRepository.aggregatePerMasterWorkPrices()) {
+        // Two months when enough masters priced the position there, six otherwise (RecentPriceRows).
+        for (PerMasterPriceRow row : recentRows.load(r -> CatalogNameKey.of(renamed.current(r.getName(), r.getUnit()))
+                + '|' + r.getType() + '|' + r.getUnit())) {
             String key = CatalogNameKey.of(renamed.current(row.getName(), row.getUnit()));
             if (!key.isEmpty()) {
                 groups.computeIfAbsent(new GroupKey(key, row.getType(), row.getUnit()), k -> new ArrayList<>()).add(row);

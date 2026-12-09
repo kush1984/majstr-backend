@@ -95,6 +95,7 @@ public class CatalogImportService {
                     .unit(in.unit())
                     .defaultPrice(in.price())
                     .ownPrice(true)
+                    .priceSetAt(java.time.Instant.now())
                     .trade(trade)
                     .category(category)
                     .source(CatalogItemSource.IMPORT)

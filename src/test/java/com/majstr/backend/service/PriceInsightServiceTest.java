@@ -55,7 +55,8 @@ class PriceInsightServiceTest {
         org.mockito.Mockito.lenient().when(renames.load())
                 .thenReturn(com.majstr.backend.service.catalog.CatalogRenames.Lookup.EMPTY);
         return new PriceInsightService(estimateItemRepository, templateRepository, catalogItemRepository,
-                candidateRepository, dismissalRepository, noticeRepository, renames);
+                candidateRepository, dismissalRepository, noticeRepository, renames,
+                new com.majstr.backend.service.catalog.RecentPriceRows(estimateItemRepository));
     }
 
     /** Minimal stub of the per-master aggregated-row projection. */
@@ -89,7 +90,7 @@ class PriceInsightServiceTest {
     @Test
     void weeklyRefresh_positionMatchingADefault_becomesAPriceDriftCandidate() {
         UUID m1 = UUID.randomUUID(), m2 = UUID.randomUUID(), m3 = UUID.randomUUID();
-        given(estimateItemRepository.aggregatePerMasterWorkPrices()).willReturn(List.of(
+        given(estimateItemRepository.aggregatePerMasterWorkPrices(org.mockito.ArgumentMatchers.anyInt())).willReturn(List.of(
                 row(m1, "Штукатурка стін", "240"),
                 row(m2, "Штукатурка стін", "250"),
                 row(m3, "Штукатурка стін", "260")));
@@ -109,7 +110,7 @@ class PriceInsightServiceTest {
     @Test
     void weeklyRefresh_positionWithNoDefault_becomesANewPositionCandidate() {
         UUID m1 = UUID.randomUUID(), m2 = UUID.randomUUID(), m3 = UUID.randomUUID();
-        given(estimateItemRepository.aggregatePerMasterWorkPrices()).willReturn(List.of(
+        given(estimateItemRepository.aggregatePerMasterWorkPrices(org.mockito.ArgumentMatchers.anyInt())).willReturn(List.of(
                 row(m1, "Шпаклювання стель", "100"),
                 row(m2, "Шпаклювання стель", "110"),
                 row(m3, "Шпаклювання стель", "120")));
@@ -128,7 +129,7 @@ class PriceInsightServiceTest {
     @Test
     void weeklyRefresh_fewerThanThreeMasters_isDroppedEntirely() {
         UUID m1 = UUID.randomUUID(), m2 = UUID.randomUUID();
-        given(estimateItemRepository.aggregatePerMasterWorkPrices()).willReturn(List.of(
+        given(estimateItemRepository.aggregatePerMasterWorkPrices(org.mockito.ArgumentMatchers.anyInt())).willReturn(List.of(
                 row(m1, "Рідкісна робота", "500"),
                 row(m2, "Рідкісна робота", "520")));
         given(templateRepository.findAll()).willReturn(List.of());
@@ -149,7 +150,7 @@ class PriceInsightServiceTest {
         // him exactly once, or a master who typed a position two ways would out-vote someone
         // who typed it once.
         UUID prolific = UUID.randomUUID(), other1 = UUID.randomUUID(), other2 = UUID.randomUUID();
-        given(estimateItemRepository.aggregatePerMasterWorkPrices()).willReturn(List.of(
+        given(estimateItemRepository.aggregatePerMasterWorkPrices(org.mockito.ArgumentMatchers.anyInt())).willReturn(List.of(
                 row(prolific, "Демонтаж плитки", "100"),
                 row(prolific, "демонтаж, плитки!", "140"), // same master, different spelling
                 row(other1, "Демонтаж плитки", "500"),
@@ -165,7 +166,7 @@ class PriceInsightServiceTest {
     @Test
     void weeklyRefresh_aDismissedPriceDriftKeyIsSkipped() {
         UUID m1 = UUID.randomUUID(), m2 = UUID.randomUUID(), m3 = UUID.randomUUID();
-        given(estimateItemRepository.aggregatePerMasterWorkPrices()).willReturn(List.of(
+        given(estimateItemRepository.aggregatePerMasterWorkPrices(org.mockito.ArgumentMatchers.anyInt())).willReturn(List.of(
                 row(m1, "Штукатурка стін", "240"), row(m2, "Штукатурка стін", "250"),
                 row(m3, "Штукатурка стін", "260")));
         given(templateRepository.findAll()).willReturn(List.of(template("Штукатурка стін", "200")));
@@ -181,7 +182,7 @@ class PriceInsightServiceTest {
 
     @Test
     void weeklyRefresh_alwaysReplacesBothQueuesRegardlessOfWhatSurvives() {
-        given(estimateItemRepository.aggregatePerMasterWorkPrices()).willReturn(List.of());
+        given(estimateItemRepository.aggregatePerMasterWorkPrices(org.mockito.ArgumentMatchers.anyInt())).willReturn(List.of());
         given(templateRepository.findAll()).willReturn(List.of());
 
         service().weeklyRefresh();

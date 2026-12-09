@@ -20,6 +20,7 @@ import com.majstr.backend.repository.PriceInsightCandidateRepository;
 import com.majstr.backend.service.catalog.CatalogNameKey;
 import com.majstr.backend.service.catalog.CatalogRenames;
 import com.majstr.backend.service.catalog.PriceInsightMath;
+import com.majstr.backend.service.catalog.RecentPriceRows;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -69,6 +70,8 @@ public class PriceInsightService {
     private final CatalogInsightDismissalRepository dismissalRepository;
     private final CatalogUpdateNoticeRepository noticeRepository;
     private final CatalogRenames renames;
+    // Two months when enough masters priced a position there, six otherwise (owner, 2026-12-09).
+    private final RecentPriceRows recentRows;
 
     public record RefreshSummary(int priceDrift, int newPosition, int rejectedForLowN) {
     }
@@ -87,10 +90,12 @@ public class PriceInsightService {
         Set<String> dismissedPriceDrift = dismissedKeys(CatalogInsightKind.PRICE_DRIFT);
         Set<String> dismissedNewPosition = dismissedKeys(CatalogInsightKind.NEW_POSITION);
 
-        List<EstimateItemRepository.PerMasterPriceRow> rows = estimateItemRepository.aggregatePerMasterWorkPrices();
-        Map<GroupKey, List<EstimateItemRepository.PerMasterPriceRow>> groups = new HashMap<>();
         // An old library wording (a master's kept copy, his old lines) counts as the wording it became.
         CatalogRenames.Lookup renamed = renames.load();
+        // Two months when enough masters priced the position there, six otherwise (RecentPriceRows).
+        List<EstimateItemRepository.PerMasterPriceRow> rows = recentRows.load(
+                r -> CatalogNameKey.of(renamed.current(r.getName(), r.getUnit())) + '|' + r.getType() + '|' + r.getUnit());
+        Map<GroupKey, List<EstimateItemRepository.PerMasterPriceRow>> groups = new HashMap<>();
         for (EstimateItemRepository.PerMasterPriceRow row : rows) {
             String key = CatalogNameKey.of(renamed.current(row.getName(), row.getUnit()));
             if (key.isEmpty()) {
