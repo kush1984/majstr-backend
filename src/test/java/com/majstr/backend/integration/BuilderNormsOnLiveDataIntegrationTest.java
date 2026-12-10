@@ -223,8 +223,8 @@ class BuilderNormsOnLiveDataIntegrationTest extends IntegrationTestBase {
         for (String position : REFILED_FROM_FLOORING) {
             assertThat(count("""
                     SELECT count(*) FROM material_norm
-                     WHERE owner_id IS NULL AND name_key = ? AND trade IS NULL
-                    """, position)).as("%s", position).isEqualTo(1);
+                     WHERE owner_id IS NULL AND name_key = ? AND trade IS NULL AND unit = 'M2'
+                    """, position)).as("%s", position).isEqualTo(1); // V240 adds the damper tape's м.п. twin
             assertThat(count("""
                     SELECT count(*) FROM material_norm
                      WHERE owner_id IS NULL AND name_key = ? AND trade IS NOT NULL

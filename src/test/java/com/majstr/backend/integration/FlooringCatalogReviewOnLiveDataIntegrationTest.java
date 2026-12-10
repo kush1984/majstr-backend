@@ -73,7 +73,7 @@ class FlooringCatalogReviewOnLiveDataIntegrationTest extends IntegrationTestBase
         assertThat(jdbc.queryForObject("""
                 SELECT suggested_price FROM catalog_templates
                  WHERE trade = 'FLOORING' AND name = 'Ґрунтування основи підлоги'""", BigDecimal.class))
-                .isEqualByComparingTo("35");
+                .isEqualByComparingTo("43"); // V161 left the outlier at 35; V240's market review: 43
         assertThat(count("SELECT count(*) FROM catalog_templates WHERE name = 'Грунтовка підлоги підготовчі роботи'"))
                 .isZero();
         assertThat(count("SELECT count(*) FROM catalog_renamed_position WHERE renamed_in = 'V161'")).isEqualTo(11);

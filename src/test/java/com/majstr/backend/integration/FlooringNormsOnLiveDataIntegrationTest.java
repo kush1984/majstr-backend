@@ -137,7 +137,8 @@ class FlooringNormsOnLiveDataIntegrationTest extends IntegrationTestBase {
                 SELECT count(*) FROM catalog_templates WHERE trade = 'FLOORING' AND type = 'WORK'
                 """)).isEqualTo(54 + 14 + 7 - 4 // V167: four duplicate wordings left the library
                         + 11 - 1               // V176: the market review's additions, one duplicate out
-                        + 2);                  // V224: the Lviv price sheet's gaps
+                        + 2                    // V224: the Lviv price sheet's gaps
+                        - 1);                  // V240: the 10–50 mm self-levelling wording merged
     }
 
     /** «Checked, consumes nothing» is a RECORDED verdict and needs BOTH nulls together (V127's
@@ -312,8 +313,13 @@ class FlooringNormsOnLiveDataIntegrationTest extends IntegrationTestBase {
      */
     @Test
     void theNonQuantityNormsAskTheRightQuestion() {
-        assertThat(norm("монтаж демпферної стрічки", "DAMPER_TAPE").get("basis"))
-                .isEqualTo("PERIMETER");
+        // V240 sells the strip per м.п.: there the line IS the perimeter, so the metre norm is QUANTITY;
+        // the m² norm stays for estimates already written in m².
+        assertThat(jdbc.queryForList("""
+                SELECT n.unit || ' ' || n.basis FROM material_norm n JOIN material m ON m.id = n.material_id
+                 WHERE n.owner_id IS NULL AND n.name_key = 'монтаж демпферної стрічки' AND m.code = 'DAMPER_TAPE'
+                 ORDER BY n.unit""", String.class))
+                .containsExactly("LINEAR_METER QUANTITY", "M2 PERIMETER");
 
         assertThat(jdbc.queryForList("""
                 SELECT n.name_key, n.basis, n.default_param FROM material_norm n
