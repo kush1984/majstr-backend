@@ -4608,3 +4608,14 @@ one-line summary — keep the item in the file as a record.
 ## Resolved
 
 (nothing yet — when items close, move them here with a one-line resolution and the commit SHA)
+
+### Market price review 2026-12: eight trades not yet checked
+- **Status:** OPEN
+- **Since:** 2026-12-10, V240 ([iteration-market-price-review-2026-12.md](iteration-market-price-review-2026-12.md))
+- **Context:** V240 rechecked TILING and FLOORING only. BUILDER, DRYWALL, PAINTER, ELECTRICAL,
+  PLUMBING, DEMOLITION, METAL and CLIMATE still carry their V176 (2026-10-26) prices, and masters
+  report the market moving every 1–2 months. The CSVs are ready in
+  `C:\Work\prompts\price-review-2026-12\`.
+- **Notes / options:** Run one trade or two per research run, writing the report incrementally
+  (two earlier runs lost everything to a session limit). The FLOORING report also flags three
+  primings at three prices for one job (43 / 40 / 90). The owner was not asked about them.
