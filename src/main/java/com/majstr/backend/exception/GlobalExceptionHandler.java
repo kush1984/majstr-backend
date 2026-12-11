@@ -632,6 +632,12 @@ public class GlobalExceptionHandler {
             MissingServletRequestPartException.class, MultipartException.class,
             HandlerMethodValidationException.class})
     public ResponseEntity<ErrorResponse> handleMalformedRequest(Exception ex, HttpServletRequest req) {
+        if (isClientDisconnect(ex)) {
+            // An upload the phone dropped mid-body arrives as a MultipartException wrapping
+            // ClientAbortException (JAVA-SPRING-BOOT-16) — the same hang-up handleAny keeps quiet.
+            log.debug("Client disconnected during {} {}", req.getMethod(), SafePath.of(req.getRequestURI()));
+            return null;
+        }
         return clientMistake(HttpStatus.BAD_REQUEST, "error.request.invalid", ex, req);
     }
 

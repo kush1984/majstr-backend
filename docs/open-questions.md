@@ -4580,7 +4580,10 @@ one-line summary — keep the item in the file as a record.
   act link would be a photo → act relation and a block on the act page.
 
 ### «Скасувати» in a leave-guard dialog still leaves the screen (Android «Назад»)
-- **Status:** OPEN
+- **Status:** RESOLVED 2026-12-11 (PWA 1.104.1) — the dialog's own history entry was pushed before the
+  router's restoring `go(+1)` landed and wrote over the editor's entry; the question a blocked Back raises
+  now takes no entry (`Modal`/`ConfirmDialog` `history={false}`). See
+  [iteration-sentry-2026-12.md](iteration-sentry-2026-12.md).
 - **Since:** 2026-12-04 (found while looking at the photo-markup follow-ups in a real browser)
 - **Context:** `useLeaveGuard` + a `ConfirmDialog`: system «Назад» on a screen with unsaved edits opens
   the dialog as intended, but «Скасувати» does NOT keep the master on the screen — he lands on the

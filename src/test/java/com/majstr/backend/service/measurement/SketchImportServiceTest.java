@@ -554,6 +554,23 @@ class SketchImportServiceTest {
     }
 
     @Test
+    void aPrintedAreaOverAFloorThatCouldNotBeBuilt_asksForATape_insteadOfFailingTheRead() {
+        // Prod 2026-12-08 (JAVA-SPRING-BOOT-17): both widths unread, so «Підлога» came back with no
+        // result, and holding it to the printed area threw instead of saying «розміри прочитано не всі».
+        SketchParseResponse resp = parseWith("""
+                {"sheetKind":"PASSPORT","rooms":[{"name":"Кухня","number":"4","confidence":"high","note":"",
+                  "height":2.5,"printedArea":9.6,"outline":[%s],"items":[]}],"unitGuess":"м","warnings":[]}"""
+                .formatted(String.join(",", side("R", 0), side("D", 4.13), side("L", 0), side("U", 4.13))));
+
+        SketchParseResponse.Room room = resp.rooms().get(0);
+        assertThat(room.confidence()).isEqualTo("low");
+        SketchParseResponse.Item floor = room.items().stream()
+                .filter(i -> "Підлога".equals(i.name())).findFirst().orElseThrow();
+        assertThat(floor.result()).isNull();
+        assertThat(floor.note()).contains("розміри прочитано не всі");
+    }
+
+    @Test
     void aBalconyAreaIsNeverTrusted_itIsPrintedReduced() {
         SketchParseResponse resp = parseWith("""
                 {"sheetKind":"PASSPORT","rooms":[%s],"unitGuess":"м","warnings":[]}"""

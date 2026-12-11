@@ -228,6 +228,21 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void anUploadThePhoneDroppedMidBody_isAHangUp_notAFourHundredForSentry() {
+        // JAVA-SPRING-BOOT-16 (prod, receipt-items/parse): the multipart read timed out because the
+        // client went away — reported as a 400 warning, though nothing on our side was wrong.
+        GlobalExceptionHandler handler = new GlobalExceptionHandler(testMessageSource());
+        var req = new org.springframework.mock.web.MockHttpServletRequest("POST", "/api/estimates/x/receipt-items/parse");
+        Exception dropped = new org.springframework.web.multipart.MultipartException("Failed to parse multipart servlet request",
+                new org.apache.catalina.connector.ClientAbortException(new java.net.SocketTimeoutException()));
+        Exception malformed = new org.springframework.web.multipart.MultipartException("Failed to parse multipart servlet request",
+                new IllegalStateException("Stream ended unexpectedly"));
+
+        assertThat(handler.handleMalformedRequest(dropped, req)).isNull();
+        assertThat(handler.handleMalformedRequest(malformed, req).getStatusCode().value()).isEqualTo(400);
+    }
+
+    @Test
     void aCyclicCauseChainTerminatesInsteadOfHangingTheRequestThread() {
         // Throwable refuses a cause pointing at ITSELF, but nothing stops two wrappers holding
         // each other — and an unbounded walk over that never returns. A hung request thread would

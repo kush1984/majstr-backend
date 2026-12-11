@@ -31,6 +31,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -345,7 +346,7 @@ public class SketchImportService {
 
     private static BigDecimal floorArea(List<SketchParseResponse.Item> items) {
         return items.stream().filter(i -> "Підлога".equals(i.name()))
-                .map(SketchParseResponse.Item::result).findFirst().orElse(null);
+                .map(SketchParseResponse.Item::result).filter(Objects::nonNull).findFirst().orElse(null);
     }
 
     /** The verdict on the floor and the ceiling — the two planes the printed area is about. */
