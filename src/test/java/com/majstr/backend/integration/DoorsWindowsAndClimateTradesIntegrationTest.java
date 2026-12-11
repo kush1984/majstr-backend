@@ -39,7 +39,7 @@ class DoorsWindowsAndClimateTradesIntegrationTest extends IntegrationTestBase {
     @Test
     void theNewTradesShipTheirOwnPositions_andShareTheRemovalsAtTheirCurrentPrice() {
         assertThat(count("DOORS_WINDOWS")).isEqualTo(30);
-        assertThat(count("CLIMATE")).isEqualTo(23);
+        assertThat(count("CLIMATE")).isEqualTo(22); // V242 took the per-м.п. «Монтаж вентиляції» out
         assertThat(price("DOORS_WINDOWS", "Монтаж відливів на вікна", "LINEAR_METER"))
                 .isEqualByComparingTo(price("BUILDER", "Монтаж відливів на вікна", "LINEAR_METER"));
         assertThat(price("DOORS_WINDOWS", "Демонтаж віконного блоку", "PIECE"))

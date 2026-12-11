@@ -138,3 +138,52 @@ carries one figure in all its trades.
 - `PriceHintIntegrationTest`, `RegionalCatalogPriceIntegrationTest`: «Монтаж мауерлату» in the library
   is 190, not 170.
 
+---
+
+# V242 — duplicates and wrong units (2026-12-11)
+
+**Source:** `SUMMARY.md` groups 2–3. The table was read off a fresh database migrated up to V241,
+because V241 had already evened out most of the duplicate pairs' prices. The owner approved a
+before → after table, with three answers:
+
+1. The groups were approved as proposed.
+2. Three film rows. «Гідроізоляція плівкова» (BUILDER) merges into «Плівкова ізоляція під стяжку»
+   (70). TILING keeps its own «Гідроізоляція плівкова» row, so that wording is not recorded as renamed:
+   `catalog_renamed_position` is not per trade. «Гідроізоляція плівкою» (foundation) stays a job of
+   its own, at 220 → 120, because no source carried 220.
+3. «Обв'язка радіатора» is billed per radiator, at 700 ₴ (the market's «Підключення батареї» is
+   681–687).
+
+## What changed
+
+| | |
+|---|---|
+| Merged (V167's shape) | мауерлату → маурлата (190); Настил з фанери або ОСП по кроквах → Монтаж суцільного настилу з ОСБ на покрівлю (210); Обмазувальна … бітумною мастикою (1 шар) → Гідроізоляція фундаменту мастикою (155); Установка диммера → Установка діммера (світлорегулятора) (300); Влаштування арки з ГКЛ → Монтаж арки з гіпсокартону (1450); Монтаж другого рівня стелі з ГКЛ (прямі / криволінійні елементи) → Перепад рівня стелі з ГКЛ (прямий / радіусний) (575 / 690); Ґрунтування основи підлоги → Ґрунтування основи під стяжку (40 → 43); Гідроізоляція плівкова → Плівкова ізоляція під стяжку (BUILDER only) |
+| Unit changes (V240's shape) | Обшивка інсталяції в т.ч. отвори PIECE → M2, 2000 → 2500; Встановлення лиштви (комплект) SET → PIECE, 250 → 240, now «Встановлення лиштви»; Монтаж дерев'яних віконних блоків M2 → PIECE, 700 → 1150; Монтаж гвинтових паль м.п. → PIECE, 240 → 1700; Обв'язка радіатора (за точку; радіатор = 2 точки) POINT → PIECE, 750 → 700, now «Обв'язка радіатора» |
+| Reworded | The two rows whose names stated the old unit. The wording follows the unit, and the old → new name is recorded in `catalog_renamed_position` |
+| Removed | «Армування кладки (сіткою, арматурою)» per м.п. (BUILDER; the M2 row stays and is the one the bundles use); «Монтаж вентиляції» per м.п. (CLIMATE, PLUMBING; too general, and the duct positions are separate rows) |
+| Left alone | «Ґрунтування основи під епоксидну підлогу» (90, a different primer); the shadow profile (DRYWALL installs it, PAINTER finishes it); PAINTER's 0 ₴ «Винесення та вивезення будівельного сміття» (the zero-priced organizational positions question) |
+
+None of the unit-changed rows has a material norm, and no default bundle line carries a quantity, so
+the bundle lines only change unit and name. Dry runs raised no warning: on a fresh database, 7 prices,
+5 unit changes, 9 merges and 3 removals; on the dev database the same, plus 15 notices.
+
+## Tests moved (V242)
+
+- `SeedCatalogInvariantsIntegrationTest`: `KNOWN_LEGACY_DUPLICATES` is empty. The BUILDER pair it
+  listed is gone.
+- `FlooringCatalogReviewOnLiveDataIntegrationTest`: the primer at 43 is «…під стяжку» now, and the
+  old wording is no longer in the library.
+- `BuilderNormsOnLiveDataIntegrationTest`: 103 → 102 normed BUILDER positions, and «гідроізоляція
+  плівкова» is no longer shared with BUILDER.
+- `FlooringNormsOnLiveDataIntegrationTest`: FLOORING row count −1.
+- `DoorsWindowsAndClimateTradesIntegrationTest`: CLIMATE 23 → 22 rows («Монтаж вентиляції» out).
+- `PriceHintIntegrationTest`, `RegionalCatalogPriceIntegrationTest`: they used «Монтаж мауерлату» as a
+  real library row, and now use «Монтаж маурлата». One fixture had put an oblast median under the old
+  key. After V242 the weekly run folds that wording into the new one, so such a row no longer occurs.
+
+## Still open
+
+`SUMMARY.md` group 5 (sources disagree): ІЧ-плівка, swing gates (per m² vs per gate), steel
+structures by the kg, screw piles, the balcony block. Each one waits for a master.
+

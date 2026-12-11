@@ -72,8 +72,10 @@ class FlooringCatalogReviewOnLiveDataIntegrationTest extends IntegrationTestBase
     void theFloorPrimingLeftItsOutlierPriceAndItsOldName() {
         assertThat(jdbc.queryForObject("""
                 SELECT suggested_price FROM catalog_templates
-                 WHERE trade = 'FLOORING' AND name = 'Ґрунтування основи підлоги'""", BigDecimal.class))
-                .isEqualByComparingTo("43"); // V161 left the outlier at 35; V240's market review: 43
+                 WHERE trade = 'FLOORING' AND name = 'Ґрунтування основи під стяжку'""", BigDecimal.class))
+                .isEqualByComparingTo("43"); // V161 left the outlier at 35; V240: 43; V242 merged it here
+        assertThat(count("SELECT count(*) FROM catalog_templates WHERE name = 'Ґрунтування основи підлоги'"))
+                .isZero();
         assertThat(count("SELECT count(*) FROM catalog_templates WHERE name = 'Грунтовка підлоги підготовчі роботи'"))
                 .isZero();
         assertThat(count("SELECT count(*) FROM catalog_renamed_position WHERE renamed_in = 'V161'")).isEqualTo(11);

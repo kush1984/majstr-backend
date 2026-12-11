@@ -37,7 +37,8 @@ class BuilderNormsOnLiveDataIntegrationTest extends IntegrationTestBase {
             "армування укосів сітка перетяжка", "монтаж пінопласта клей дюбель",
             "монтаж вати клей дюбель", "утеплення укосів пінопластом", "утеплення укосів ватою",
             "утеплення цоколя пінополістиролом", "монтаж стартової планки",
-            "облицювання фасаду клінкерною плиткою", "гідроізоляція плівкова"); // V169 merged the short clinker row into the facade one
+            "облицювання фасаду клінкерною плиткою"); // V169 merged the short clinker row into the facade one;
+                                                      // V242 took «гідроізоляція плівкова» out of BUILDER
 
     /** V148 put these FLOORING-normed positions into BUILDER's screed bundle; V151 re-files them. */
     private static final List<String> REFILED_FROM_FLOORING = List.of(
@@ -57,7 +58,8 @@ class BuilderNormsOnLiveDataIntegrationTest extends IntegrationTestBase {
                                 WHERE n.owner_id IS NULL
                                   AND (n.trade = 'BUILDER' OR n.trade IS NULL)
                                   AND n.unit = t.unit AND n.name_key = """ + NAME_KEY + ")"))
-                .isEqualTo(103); // V162: +2 normed additions and the small screed; V167: −6 duplicate wordings
+                .isEqualTo(102); // V162: +2 normed additions and the small screed; V167: −6 duplicate wordings;
+                                 // V242: «Гідроізоляція плівкова» merged into «Плівкова ізоляція під стяжку»
     }
 
     /**

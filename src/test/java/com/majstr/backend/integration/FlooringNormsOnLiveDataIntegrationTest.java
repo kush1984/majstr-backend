@@ -138,7 +138,8 @@ class FlooringNormsOnLiveDataIntegrationTest extends IntegrationTestBase {
                 """)).isEqualTo(54 + 14 + 7 - 4 // V167: four duplicate wordings left the library
                         + 11 - 1               // V176: the market review's additions, one duplicate out
                         + 2                    // V224: the Lviv price sheet's gaps
-                        - 1);                  // V240: the 10–50 mm self-levelling wording merged
+                        - 1                    // V240: the 10–50 mm self-levelling wording merged
+                        - 1);                  // V242: «Ґрунтування основи підлоги» merged into «…під стяжку»
     }
 
     /** «Checked, consumes nothing» is a RECORDED verdict and needs BOTH nulls together (V127's

@@ -2006,7 +2006,7 @@ one-line summary — keep the item in the file as a record.
   UPDATE - and worth doing in one pass with item (2) above rather than three times.
 
 ### BUILDER «Армування кладки»: two rows, two units, and his own third number
-- **Status:** OPEN
+- **Status:** RESOLVED 2026-12-11 — V242 removed the per-м.п. row from the library. The M2 row (95 ₴), which the bundles use, stays.
 - **Since:** V120 (2026-09-01)
 - **Context:** «Армування кладки (сіткою, арматурою)» is 90 ₴/м.п. and «Армування кладки сіткою
   арматурою» is 50 ₴/м² - the same job, punctuation apart, sold by two different measures, which is
@@ -2059,7 +2059,7 @@ one-line summary — keep the item in the file as a record.
   whose names do not lie without them.
 
 ### BUILDER: «Гідроізоляція плівкова» / «Гідроізоляція плівкою» — the one allowlisted duplicate
-- **Status:** OPEN
+- **Status:** RESOLVED 2026-12-11 — V242 merged BUILDER's «Гідроізоляція плівкова» into «Плівкова ізоляція під стяжку». «Гідроізоляція плівкою» stays as the foundation's job, at 120 (owner). `KNOWN_LEGACY_DUPLICATES` is empty.
 - **Since:** Drywall-catalog rebuild (V116, 2026-08-31)
 - **Context:** V116's new stem-based duplicate detector
   (`SeedCatalogInvariantsIntegrationTest.noPositionIsSoldTwiceUnderWordingsThatDifferByWordsRatherThanPunctuation`)
@@ -4580,7 +4580,7 @@ one-line summary — keep the item in the file as a record.
   act link would be a photo → act relation and a block on the act page.
 
 ### Price review 2026-12: duplicates and wrong units
-- **Status:** OPEN
+- **Status:** RESOLVED 2026-12-11 — V242 merged nine pairs, changed five units and removed two rows; see [iteration-market-price-review-2026-12.md](iteration-market-price-review-2026-12.md). Group 5 (sources disagree) still waits for a master.
 - **Since:** 2026-12-11, V241 ([iteration-market-price-review-2026-12.md](iteration-market-price-review-2026-12.md))
 - **Context:** `C:\Work\prompts\price-review-2026-12\SUMMARY.md` groups 2–3 were left out of V241 by
   the owner's ruling. **Duplicates with different prices** (a merge needs a rename migration and

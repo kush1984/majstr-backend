@@ -62,16 +62,16 @@ class RegionalCatalogPriceIntegrationTest extends IntegrationTestBase {
     @Test
     void anotherOblast_medianThenEstimate_besideTheCountry() {
         master("PRO");
-        UUID median = work("Монтаж мауерлату", "LINEAR_METER", 150);
+        UUID median = work("Монтаж маурлата", "LINEAR_METER", 150);
         UUID estimated = work("Кладка перегородок", "M2", 300);
-        UUID libraryOnly = work("мауерлату МОНТАЖ", "LINEAR_METER", 160); // same key, his own spelling
+        UUID libraryOnly = work("маурлата МОНТАЖ", "LINEAR_METER", 160); // same key, his own spelling
         UUID nothing = work("Щось зовсім своє", "PIECE", 100);
         UUID percent = work("Накладні витрати", "PERCENT", 5);
 
         jdbc.update("""
                 INSERT INTO regional_price (id, region, name_key, sample_name, item_type, unit, median_price,
                                             masters_count, min_price, max_price, computed_at)
-                VALUES (gen_random_uuid(), 'KYIV_CITY', 'мауерлату монтаж', 'Монтаж мауерлату', 'WORK',
+                VALUES (gen_random_uuid(), 'KYIV_CITY', 'маурлата монтаж', 'Монтаж маурлата', 'WORK',
                         'LINEAR_METER', 240, 5, 200, 300, now())
                 """);
         jdbc.update("""
@@ -107,7 +107,7 @@ class RegionalCatalogPriceIntegrationTest extends IntegrationTestBase {
     @Test
     void anOblastWithNoDataYet_stillGivesTheCountry_withNoOblastFigure() {
         master("PRO");
-        UUID id = work("Монтаж мауерлату", "LINEAR_METER", 150);
+        UUID id = work("Монтаж маурлата", "LINEAR_METER", 150);
 
         RegionalCatalogPricesResponse r = service.forRegion(userId, Region.ZAKARPATTIA);
 

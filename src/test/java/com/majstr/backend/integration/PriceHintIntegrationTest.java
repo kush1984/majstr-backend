@@ -20,8 +20,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class PriceHintIntegrationTest extends IntegrationTestBase {
 
-    // A real library position (V224, BUILDER 190 ₴/м.п. since V241), so the COUNTRY level has a row to find.
-    private static final String NAME = "Монтаж мауерлату";
+    // A real library position (BUILDER 190 ₴/м.п. since V241; «Монтаж мауерлату» merged into it by V242), so the COUNTRY level has a row to find.
+    private static final String NAME = "Монтаж маурлата";
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -54,11 +54,11 @@ class PriceHintIntegrationTest extends IntegrationTestBase {
         jdbc.update("""
                 INSERT INTO regional_price (id, region, name_key, sample_name, item_type, unit, median_price,
                                             masters_count, min_price, max_price, computed_at)
-                VALUES (gen_random_uuid(), 'LVIV', 'мауерлату монтаж', ?, 'WORK', 'LINEAR_METER', 195, 4, 150, 240, now())
+                VALUES (gen_random_uuid(), 'LVIV', 'маурлата монтаж', ?, 'WORK', 'LINEAR_METER', 195, 4, 150, 240, now())
                 """, NAME);
 
         // Case and word order differ — the same work under CatalogNameKey.
-        Optional<PriceHintResponse> hint = service.hint(userId, "мауерлату МОНТАЖ", Unit.LINEAR_METER);
+        Optional<PriceHintResponse> hint = service.hint(userId, "маурлата МОНТАЖ", Unit.LINEAR_METER);
 
         assertThat(hint).get().satisfies(h -> {
             assertThat(h.level()).isEqualTo("OBLAST");
@@ -72,7 +72,7 @@ class PriceHintIntegrationTest extends IntegrationTestBase {
         master("LVIV");
         jdbc.update("""
                 INSERT INTO regional_baseline (id, name_key, sample_name, item_type, unit, median_price, regions_count, computed_at)
-                VALUES (gen_random_uuid(), 'мауерлату монтаж', ?, 'WORK', 'LINEAR_METER', 200, 4, now())
+                VALUES (gen_random_uuid(), 'маурлата монтаж', ?, 'WORK', 'LINEAR_METER', 200, 4, now())
                 """, NAME);
         jdbc.update("""
                 INSERT INTO regional_index (region, factor, masters_count, positions_count, computed_at)
@@ -103,7 +103,7 @@ class PriceHintIntegrationTest extends IntegrationTestBase {
         master("LVIV"); // his oblast has no median and no factor
         jdbc.update("""
                 INSERT INTO regional_baseline (id, name_key, sample_name, item_type, unit, median_price, regions_count, computed_at)
-                VALUES (gen_random_uuid(), 'мауерлату монтаж', ?, 'WORK', 'LINEAR_METER', 185, 3, now())
+                VALUES (gen_random_uuid(), 'маурлата монтаж', ?, 'WORK', 'LINEAR_METER', 185, 3, now())
                 """, NAME);
 
         assertThat(service.hint(userId, NAME, Unit.LINEAR_METER)).get().satisfies(h -> {

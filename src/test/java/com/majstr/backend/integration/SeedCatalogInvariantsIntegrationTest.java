@@ -52,14 +52,11 @@ class SeedCatalogInvariantsIntegrationTest extends IntegrationTestBase {
     }
 
     /**
-     * The one group the check below still finds, and it is a real defect — «Гідроізоляція плівкова»
-     * and «Гідроізоляція плівкою» are one job under two endings. It belongs to BUILDER, whose
-     * catalog has not been rebuilt yet; retiring a row there means refreshing every builder's own
-     * catalog, which is a migration of its own. Listed by name rather than weakened away, so it
-     * has to be deleted from here — not merely noticed — when BUILDER's turn comes.
+     * Groups the check below may still find. Empty since V242: BUILDER's «Гідроізоляція плівкова»
+     * was merged into «Плівкова ізоляція під стяжку», and «Гідроізоляція плівкою» stays as the
+     * foundation's own job (owner, 2026-12-11). A new entry here needs the same kind of ruling.
      */
-    private static final List<String> KNOWN_LEGACY_DUPLICATES =
-            List.of("BUILDER | Гідроізоляція плівкова  ||  Гідроізоляція плівкою");
+    private static final List<String> KNOWN_LEGACY_DUPLICATES = List.of();
 
     @Test
     void noPositionIsSoldTwiceUnderWordingsThatDifferByWordsRatherThanPunctuation() {
