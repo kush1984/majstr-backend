@@ -4560,7 +4560,9 @@ one-line summary — keep the item in the file as a record.
   master's to edit after the copy (snapshot, like estimate lines).
 
 ### Photo markup: a grid over the photo (on demand)
-- **Status:** OPEN
+- **Status:** IN_PROGRESS (2026-12-12, PWA 1.107.0). The perspective-correct grid ships with «Еталон стіни»:
+  it is drawn on a wall reference while the reference is picked, or while «Рівно» lays a route on it. Still
+  open is a free grid on a photo with no reference, which waits for the owner's word after he tries this.
 - **Since:** 2026-12-12, the owner's own try on a phone ([iteration-photo-markup.md](iteration-photo-markup.md))
 - **Context:** the owner asked for a grid to draw routes straight: off by default, switched on when needed,
   with a size the master sets (photos differ). Built first instead: «Рівно» (every route leg strictly

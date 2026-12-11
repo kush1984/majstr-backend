@@ -492,3 +492,44 @@ tried on a real phone. The ⊾ glyph first put on the chip rendered as «ь» an
 Left out: a grid over the photo. It is in open-questions («Photo markup: a grid over the photo»): a screen
 grid is only true on a photo taken square to the wall.
 
+## «Еталон стіни»: a photo taken at an angle (PWA 1.107.0, 2026-12-12)
+
+The owner asked for it after the grid discussion. It is ImageMeter's Perspective Reference
+(imagemeter.com/manual/measuring/perspective-reference), and is PWA-only, because the server checks only
+the layer's outer shape.
+
+- **The element** `plane` (`PlaneItem`) holds four corners and a real width × height. It is reached
+  from «Ще» → «Еталон стіни». Corners go at the crosshair («＋ Кут N з 4»), in any order: `orderCorners`
+  puts them round from the top-left, so the width is the top side. The fourth corner places it and opens
+  «Розмір еталона» (width / height, the opening's keypad). «↶», «Скасувати початок» and «Готово» work as
+  they do for a route, because the corners under way live in the same `route` field.
+- **Measuring.** `planeFrame` is a homography of the unit square onto the corners (Heckbert's
+  closed form), inverted to read photo → millimetres on the wall. A route whose every corner lies on a
+  reference (within 10 % of its size past an edge) is measured on it, `≈` as before. Otherwise the
+  photo's scale applies, as it always did. `routeLength(it, scale, planes = [])`: a layer with no
+  reference is measured exactly as before.
+- **«Рівно» on a wall** keeps the leg level or plumb ON THE WALL, which slants on the photo. It
+  follows the wall the leg starts on, so an end overshooting the edge by a finger still runs level.
+- **Grid.** It is drawn on the reference while the reference is picked, or while «Рівно» lays a route
+  on it, at a round-centimetre step with about ten lines across. It appears in the editor only, never
+  in the client's picture. This is the perspective-correct grid from the open question.
+- **On the client's picture** the reference shows as a thin dashed outline with «400 × 250» on its top
+  side: «?» until typed, «⚠» when the corners cannot be a rectangle (nothing is measured on it then).
+  It is picked by its side or its plate, never by its inside, so routes and points on the wall stay
+  pickable.
+- **Compatibility.** `MARKUP_VERSION` = 3, but a layer is STORED as 3 only when it holds a reference
+  (`storedVersion`, applied at save). A phone still on 1.106 keeps editing every other photo, and opens
+  a photo with a reference read-only (`isNewer`), so it never drops the reference on save.
+
+Tests: `markupPlane.test.ts`, which covers the corners mapping both ways, a far side as long as a near
+one, any tap order, a route on and off the wall, the legend, «Рівно» on the wall incl. an overshoot,
+placing, undo, dragging, picking, the plate texts, and the stored version and round trip. It was checked
+in Chromium on a throwaway page: at 375 px with touch (corners through the crosshair, keypad, «Рівно»
+level on a slanting wall with its grid, «≈ 4,3 м» on a 4 m wall with no typed size, the legend) and at
+1536 px with a mouse. The browser check found two things, both fixed: the in-progress outline drew as a
+cross for corners tapped across, and a leg overshooting the edge lost «Рівно» (the margin went from 4 %
+to 10 %, and the wall is now the one the leg starts on). Not tried on a real phone.
+
+Not done: openings' sizes read off the reference (the keypad could offer «з фото ≈ 0,9 × 2,0»), and the
+reference as the wall in «В обміри». Both read the same `planeFrame` when wanted.
+
