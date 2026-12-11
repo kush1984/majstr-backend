@@ -459,3 +459,36 @@ iOS Markup, Google/Apple measure, the Shift loupe study): `C:\Work\MajstrDocs\Р
 - Also fixed: 1.103.0 shipped two `economy.overpaid` keys — the economy showed «Переплата: {{amount}}» as
   the overpayment label. The new one is `economy.overpaidLine`; `src/locales/duplicateKeys.test.ts` fails on
   any key written twice in one object (proved against the 1.103.0 file).
+
+## The crosshair is dragged, «Рівно», guides (PWA 1.106.0, 2026-12-12)
+
+The owner tried it on a phone and wanted to move the crosshair, not the photo. What was built (PWA only,
+no backend):
+
+1. **A press on the crosshair drags it.** The grab radius is 30 css px, and a faint ring marks the spot.
+   A press anywhere else still moves the photo. «＋» places as before. The crosshair stays where it was
+   let go, kept inside the visible photo. While it is dragged, the loupe shows what is under it, above
+   the finger.
+2. **Edge scroll.** If the crosshair is dragged to within 44 px of an edge, the photo scrolls under it,
+   up to 14 px a frame. It stops where the photo ends, so a long route never needs a let-go.
+3. **The leg in metres, live.** The dashed leg from the last corner carries «≈ N м» when the photo has
+   a scale (a typed size). An orange dot marks where «＋» will actually land, which is not always under
+   the crosshair (see 4 and 5).
+4. **«Рівно»** (a chip beside the route types) makes every leg strictly horizontal or vertical, along its
+   longer side, as AutoCAD's ortho does. It is off until the master turns it on, and is kept on the phone
+   (`routePrefs`). Without it, the old 6° soft levelling stays.
+5. **Guides.** The spot lines up with any element already placed (points, route corners, the ends of
+   sizes and openings, labels) within a third of a finger, per axis, with a dashed guide drawn from that
+   element. So two sockets end at one height even on a slightly crooked photo. Guides apply to points,
+   labels and route corners.
+6. **Mouse.** The crosshair follows the pointer and a click places.
+
+`markupAim.ts` (`aim`) is ONE function for both the preview and the reducer (`placeAt`, `routeAdd`), so
+what the screen shows is where the element lands. Tests: `markupAim.test.ts`. Looked at in Chromium on a
+throwaway page: 375 px with touch events (crosshair drag, loupe, leg length, «Рівно», a point's guide,
+the photo pans with the crosshair kept, no horizontal scroll), and 1536 px with a mouse. It has not been
+tried on a real phone. The ⊾ glyph first put on the chip rendered as «ь» and was dropped.
+
+Left out: a grid over the photo. It is in open-questions («Photo markup: a grid over the photo»): a screen
+grid is only true on a photo taken square to the wall.
+

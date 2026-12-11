@@ -4559,6 +4559,18 @@ one-line summary — keep the item in the file as a record.
   sizes are the wall's width and height (a «стіна» item or a tick), and the measurement must stay the
   master's to edit after the copy (snapshot, like estimate lines).
 
+### Photo markup: a grid over the photo (on demand)
+- **Status:** OPEN
+- **Since:** 2026-12-12, the owner's own try on a phone ([iteration-photo-markup.md](iteration-photo-markup.md))
+- **Context:** the owner asked for a grid to draw routes straight: off by default, switched on when needed,
+  with a size the master sets (photos differ). Built first instead: «Рівно» (every route leg strictly
+  horizontal / vertical) and guides from the points already placed — both work on any photo.
+- **Notes / options:** a screen grid is only true on a photo taken square to the wall; perspective makes a
+  wall's lines converge, so a route «straight by the grid» can be crooked against the wall. If built: off by
+  default; step in cm (10 / 25 / 50) when the photo has a scale (`mmPerPx`), else «дрібна / середня /
+  крупна»; snapping to it optional. A perspective-corrected grid (four corners of the wall → homography) is
+  a step of its own. Decide after the owner has used «Рівно».
+
 ### Photo markup → Bluetooth laser meters
 - **Status:** OPEN
 - **Since:** 2026-12-03 (asked by a master after the 2026-12-01 meeting)
