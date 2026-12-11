@@ -79,4 +79,62 @@ On the dev database the migration wrote 3 586 PRICE_DRIFT notices.
 - Three primings still carry three prices for one job: «Ґрунтування основи підлоги» 43,
   «…під стяжку» 40, «…під епоксидну підлогу» 90. This is listed in the FLOORING report, but the
   owner was not asked about it.
-- The remaining eight trades have not been reviewed in this round.
+- ~~The remaining eight trades have not been reviewed in this round.~~ Done in V241, below.
+
+---
+
+# V241 — the other nine trades (2026-12-11)
+
+**Source:** `report-<TRADE>.md` for BUILDER, PAINTER, DRYWALL, ELECTRICAL, CLIMATE, PLUMBING,
+DOORS_WINDOWS, DEMOLITION and METAL, collected in `v241-prices.csv` (440 rows) and `SUMMARY.md`.
+Each row was checked against a library built by the migrations up to V240 (Flyway into an empty
+database, the order prod applies them): all 440 were found, at the expected old price.
+
+**Do not read the library off the dev database.** It is migrated `out-of-order` and differed from the
+migrations' own result in two V240 FLOORING figures (терасна дошка 650 vs 680, плівкова ізоляція під
+стяжку 60 vs 70). The first V241 draft was built from dev and failed its own one-price check on a
+fresh database.
+
+## Owner rulings, 2026-12-11
+
+1. All 440 proposed prices.
+2. «Прибирання приміщення після робіт» is the crew's rough cleanup, so 40 → **60**, not the reports'
+   120, which is a cleaning company's price. It applies in every trade that carries the name. PAINTER's
+   0 ₴ row stays at 0, because the zero-priced organizational positions are their own open question.
+3. **One job, one price.** In 18 cases the file gave one name different prices in different trades
+   (for example короїд 340 / 420, демонтаж ванни 700 / 630). In 19 more it repriced a name in one
+   trade and left another trade's row at a different figure. «Оновити мою ціну» moves every LIBRARY
+   row of a name in the master's catalog, whatever the trade (`acceptUpdateNotice`), so differing
+   library prices would collapse into whichever one he was notified about. The rule: where TILING or
+   FLOORING carries the name, its V240 figure stands (9 names, approved the day before); otherwise
+   the mean of this review's figures, to 5 ₴ (10 ₴ from 200 ₴). 36 names in all. Part 0 of the
+   migration then brings any other trade the LIVE library files such a name under to the same
+   price, so a library that differs from the migrations' result cannot fail the one-price check.
+4. Duplicates with different prices and wrong units (SUMMARY groups 2–3) are **not** in V241. They
+   get a separate before→after review.
+
+## Summary
+
+| | count |
+|---|---|
+| Library prices changed | 451: BUILDER 99, PAINTER 91, PLUMBING 74, DEMOLITION 52, ELECTRICAL 43, DRYWALL 35, METAL 27, DOORS_WINDOWS 17, CLIMATE 11, TILING 1, FLOORING 1 (the last two are «Прибирання») |
+| Up / down in the file | 330 / 110. 169 rows move by more than 15 % |
+| Largest | PAINTER «Монтаж на стелю пластикової вагонки» 80 → 420, «Облицювання фасаду клінкерною плиткою» 250 → 1120 (one price), DEMOLITION «Демонтаж цегляної кладки» 400 → 1400 per m³ |
+
+Dry runs (BEGIN … ROLLBACK) raised no warning. On a fresh database: 451 prices. On the dev database:
+453 prices (part 0 aligned its two diverging FLOORING rows) and 4 603 PRICE_DRIFT notices.
+
+## Shape
+
+Part 0 (new): the list may not give one name two prices, then other trades carrying the name are
+added at the same price. Then V240's parts 0 and 1, and one more self-check: every name V241 prices
+carries one figure in all its trades.
+
+## Tests moved (V241)
+
+- `DoorsWindowsAndClimateTradesIntegrationTest`: V224's pinned figures now V241's — interior doors
+  2200 → 2800, the 7–12 тис. BTU air conditioner 6800 → 7100, brick walls 1,5 / 2 цегли 270 → 400 and
+  300 → 530 (they now grow with thickness).
+- `PriceHintIntegrationTest`, `RegionalCatalogPriceIntegrationTest`: «Монтаж мауерлату» in the library
+  is 190, not 170.
+

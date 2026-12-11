@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class PriceHintIntegrationTest extends IntegrationTestBase {
 
-    // A real library position (V224, BUILDER 170 ₴/м.п.), so the COUNTRY level has a row to find.
+    // A real library position (V224, BUILDER 190 ₴/м.п. since V241), so the COUNTRY level has a row to find.
     private static final String NAME = "Монтаж мауерлату";
 
     @Autowired
@@ -91,7 +91,7 @@ class PriceHintIntegrationTest extends IntegrationTestBase {
 
         assertThat(service.hint(userId, NAME, Unit.LINEAR_METER)).get().satisfies(h -> {
             assertThat(h.level()).isEqualTo("COUNTRY");
-            assertThat(h.price()).isEqualByComparingTo("170");
+            assertThat(h.price()).isEqualByComparingTo("190");
             assertThat(h.region()).isNull();
         });
     }
@@ -108,7 +108,7 @@ class PriceHintIntegrationTest extends IntegrationTestBase {
 
         assertThat(service.hint(userId, NAME, Unit.LINEAR_METER)).get().satisfies(h -> {
             assertThat(h.level()).isEqualTo("COUNTRY");
-            assertThat(h.price()).isEqualByComparingTo("185"); // not the library's 170
+            assertThat(h.price()).isEqualByComparingTo("185"); // not the library's 190
         });
     }
 

@@ -48,12 +48,13 @@ class DoorsWindowsAndClimateTradesIntegrationTest extends IntegrationTestBase {
 
     @Test
     void pricesAreTheMedians_orTheLvivFigureWhereItWasTheOnlySource() {
-        assertThat(price("DOORS_WINDOWS", "Встановлення міжкімнатних дверей", "PIECE")).isEqualByComparingTo("2200");
-        assertThat(price("CLIMATE", "Монтаж кондиціонера 7–12 тис. BTU", "PIECE")).isEqualByComparingTo("6800");
+        // V241 (market review 2026-12) moved V224's figures: doors 2200 → 2800, the air conditioner
+        // 6800 → 7100, and the brick walls now grow with their thickness (270 → 400, 300 → 530).
+        assertThat(price("DOORS_WINDOWS", "Встановлення міжкімнатних дверей", "PIECE")).isEqualByComparingTo("2800");
+        assertThat(price("CLIMATE", "Монтаж кондиціонера 7–12 тис. BTU", "PIECE")).isEqualByComparingTo("7100");
         assertThat(price("DOORS_WINDOWS", "Врізка шпінгалета", "PIECE")).isEqualByComparingTo("240");
-        // Owner ruling: the market median, though the library's one-brick wall is 380.
-        assertThat(price("DEMOLITION", "Демонтаж цегляної стіни в 1,5 цегли", "M2")).isEqualByComparingTo("270");
-        assertThat(price("DEMOLITION", "Демонтаж цегляної стіни у 2 цегли", "M2")).isEqualByComparingTo("300");
+        assertThat(price("DEMOLITION", "Демонтаж цегляної стіни в 1,5 цегли", "M2")).isEqualByComparingTo("400");
+        assertThat(price("DEMOLITION", "Демонтаж цегляної стіни у 2 цегли", "M2")).isEqualByComparingTo("530");
     }
 
     @Test

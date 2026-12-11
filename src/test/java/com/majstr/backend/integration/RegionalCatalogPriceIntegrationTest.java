@@ -93,7 +93,7 @@ class RegionalCatalogPriceIntegrationTest extends IntegrationTestBase {
             assertThat(row.level()).isEqualTo("OBLAST");
             assertThat(row.regionalPrice()).isEqualByComparingTo("240");
             assertThat(row.mastersCount()).isEqualTo(5);
-            assertThat(row.countryPrice()).isEqualByComparingTo("170"); // no baseline → the library (V224)
+            assertThat(row.countryPrice()).isEqualByComparingTo("190"); // no baseline → the library (V241)
         });
         assertThat(rows.get(estimated)).satisfies(row -> {
             assertThat(row.level()).isEqualTo("OBLAST_ESTIMATE");
@@ -116,7 +116,7 @@ class RegionalCatalogPriceIntegrationTest extends IntegrationTestBase {
             assertThat(row.itemId()).isEqualTo(id);
             assertThat(row.level()).isNull();
             assertThat(row.regionalPrice()).isNull();
-            assertThat(row.countryPrice()).isEqualByComparingTo("170");
+            assertThat(row.countryPrice()).isEqualByComparingTo("190");
         });
     }
 

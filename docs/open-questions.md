@@ -4579,6 +4579,20 @@ one-line summary — keep the item in the file as a record.
   the existing rules (estimate-linked under the estimate, unlinked in «Фото обʼєкта», the photos link). An
   act link would be a photo → act relation and a block on the act page.
 
+### Price review 2026-12: duplicates and wrong units
+- **Status:** OPEN
+- **Since:** 2026-12-11, V241 ([iteration-market-price-review-2026-12.md](iteration-market-price-review-2026-12.md))
+- **Context:** `C:\Work\prompts\price-review-2026-12\SUMMARY.md` groups 2–3 were left out of V241 by
+  the owner's ruling. **Duplicates with different prices** (a merge needs a rename migration and
+  `CatalogRenames`): діммер 310/300; мауерлат/маурлат 170/200; OSB 240/170; плівкова гідроізоляція
+  60/134/220; мастика 100/150; арки 1500/1300; другий рівень стелі vs перепад рівнів; ґрунт PAINTER vs
+  DRYWALL; вивіз сміття 600 vs 0; тіньовий профіль 600 vs 100; the three FLOORING primings 43/40/90.
+  **Wrong units** (a unit change is a new position, never an in-place edit): короб під інсталяцію
+  PIECE→M2; підключення радіатора POINT→PIECE; «Монтаж вентиляції» LINEAR_METER→PIECE; армування
+  кладки in both LM and M2; лиштва SET vs PIECE. Group 5 (sources disagree: ІЧ-плівка, розпашні ворота,
+  металоконструкції за кг, гвинтові палі, балконний блок) waits for a master.
+- **Notes / options:** prepare a before→after preview with one question per row before any migration.
+
 ### «Скасувати» in a leave-guard dialog still leaves the screen (Android «Назад»)
 - **Status:** RESOLVED 2026-12-11 (PWA 1.104.1) — the dialog's own history entry was pushed before the
   router's restoring `go(+1)` landed and wrote over the editor's entry; the question a blocked Back raises
@@ -4613,7 +4627,9 @@ one-line summary — keep the item in the file as a record.
 (nothing yet — when items close, move them here with a one-line resolution and the commit SHA)
 
 ### Market price review 2026-12: eight trades not yet checked
-- **Status:** OPEN
+- **Status:** RESOLVED 2026-12-11. V241 repriced all nine remaining trades (451 library rows, one
+  price per job). The duplicates and wrong units are a new item, «Price review 2026-12: duplicates
+  and wrong units», a few items above. The three FLOORING primings are still open there.
 - **Since:** 2026-12-10, V240 ([iteration-market-price-review-2026-12.md](iteration-market-price-review-2026-12.md))
 - **Context:** V240 rechecked TILING and FLOORING only. BUILDER, DRYWALL, PAINTER, ELECTRICAL,
   PLUMBING, DEMOLITION, METAL and CLIMATE still carry their V176 (2026-10-26) prices, and masters
