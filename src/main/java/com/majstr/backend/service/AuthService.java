@@ -143,9 +143,9 @@ public class AuthService {
                 }
             }
             if (user == null) {
-                return createGoogleAccount(req, id, unusablePassword);
+                return createGoogleAccount(req, id, unusablePassword).withNewAccount(true);
             }
-            return issueTokens(user);
+            return issueTokens(user).withNewAccount(false);
         });
     }
 

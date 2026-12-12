@@ -56,6 +56,9 @@ class GoogleSignInIntegrationTest extends IntegrationTestBase {
         assertThat(user.getConsentedToPrivacyAt()).isNotNull();
         assertThat(user.getUtmSource()).isEqualTo("tiktok");
         assertThat(first.user().id()).isEqualTo(second.user().id()).isEqualTo(user.getId());
+        // The PWA's `sign_up` event reads this: only the sign-in that CREATED the account is one.
+        assertThat(first.newAccount()).isTrue();
+        assertThat(second.newAccount()).isFalse();
     }
 
     @Test
@@ -67,6 +70,7 @@ class GoogleSignInIntegrationTest extends IntegrationTestBase {
         AuthResponse response = authService.signInWithGoogle(request());
 
         assertThat(response.user().id()).isEqualTo(existing.getId());
+        assertThat(response.newAccount()).isFalse(); // linking an account he had is not a sign-up
         User linked = userRepository.findById(existing.getId()).orElseThrow();
         assertThat(linked.getGoogleSub()).isEqualTo(sub);
         assertThat(linked.getPasswordHash()).isEqualTo("x");

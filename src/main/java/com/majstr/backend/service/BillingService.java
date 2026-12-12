@@ -4,6 +4,7 @@ import com.majstr.backend.billing.MonobankClient;
 import com.majstr.backend.billing.MonobankSignatureVerifier;
 import com.majstr.backend.config.BillingProperties;
 import com.majstr.backend.dto.CheckoutResponse;
+import com.majstr.backend.dto.PaymentStatusResponse;
 import com.majstr.backend.email.EmailService;
 import com.majstr.backend.entity.BillingPeriod;
 import com.majstr.backend.entity.Payment;
@@ -74,8 +75,16 @@ public class BillingService {
     private final EmailService emailService;
     private final PlatformTransactionManager transactionManager;
 
-    /** A committed PENDING row, ready to be sent to the gateway. */
-    private record PendingCharge(UUID paymentId, BigDecimal amount, int days, String walletId, String cardToken) {}
+    /**
+     * A committed PENDING row, ready to be sent to the gateway — or, {@code simulated}, a row dev simulation
+     * already settled (no gateway; the payer goes straight back to the return page).
+     */
+    private record PendingCharge(UUID paymentId, BigDecimal amount, int days, String walletId, String cardToken,
+                                 boolean simulated) {
+        PendingCharge(UUID paymentId, BigDecimal amount, int days, String walletId, String cardToken) {
+            this(paymentId, amount, days, walletId, cardToken, false);
+        }
+    }
 
     private <T> T inTransaction(Supplier<T> work) {
         return new TransactionTemplate(transactionManager).execute(status -> work.get());
@@ -83,14 +92,15 @@ public class BillingService {
 
     public CheckoutResponse checkout(UUID userId, boolean autoRenew, BillingPeriod period) {
         PendingCharge charge = inTransaction(() -> prepareCheckout(userId, autoRenew, period));
-        if (charge == null) {
-            return new CheckoutResponse(props.returnUrl()); // dev simulation: already granted
+        String returnUrl = withPayment(props.returnUrl(), charge.paymentId());
+        if (charge.simulated()) {
+            return new CheckoutResponse(returnUrl); // dev simulation: already granted
         }
         MonobankClient.InvoiceCreated invoice;
         try {
             invoice = monobankClient.createInvoice(
                     toKopiykas(charge.amount()), UAH, charge.paymentId().toString(),
-                    "Підписка Majstr PRO — " + charge.days() + " днів", charge.walletId());
+                    "Підписка Majstr PRO — " + charge.days() + " днів", charge.walletId(), returnUrl);
         } catch (RuntimeException e) {
             // Whatever happened over there, the payment page never reached anyone: nothing to pay.
             settleAsFailed(charge.paymentId());
@@ -102,7 +112,7 @@ public class BillingService {
         return new CheckoutResponse(invoice.pageUrl());
     }
 
-    /** The checkout's first transaction. Null when dev simulation already granted PRO. */
+    /** The checkout's first transaction; {@code simulated} when dev simulation already granted PRO. */
     private PendingCharge prepareCheckout(UUID userId, boolean autoRenew, BillingPeriod period) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
@@ -159,7 +169,7 @@ public class BillingService {
             grantReferralReward(user, payment);
             log.warn("[DEV] MONOBANK_TOKEN not set — simulated PRO purchase for {} (period={}, autoRenew={})",
                     user.getEmail(), period, autoRenew);
-            return null;
+            return new PendingCharge(payment.getId(), price, days, walletId, null, true);
         }
         return new PendingCharge(payment.getId(), price, days, walletId, null);
     }
@@ -180,9 +190,9 @@ public class BillingService {
      */
     public CheckoutResponse checkoutObject(UUID userId, UUID unlockProjectId) {
         PendingCharge charge = inTransaction(() -> prepareObjectCheckout(userId));
-        String returnUrl = objectReturnUrl(props.returnUrl())
-                + (unlockProjectId == null ? "" : "&unlock=" + unlockProjectId);
-        if (charge == null) {
+        String returnUrl = withPayment(objectReturnUrl(props.returnUrl())
+                + (unlockProjectId == null ? "" : "&unlock=" + unlockProjectId), charge.paymentId());
+        if (charge.simulated()) {
             return new CheckoutResponse(returnUrl); // dev simulation: already credited
         }
         MonobankClient.InvoiceCreated invoice;
@@ -200,7 +210,7 @@ public class BillingService {
         return new CheckoutResponse(invoice.pageUrl());
     }
 
-    /** The object checkout's first transaction. Null when dev simulation already added the credit. */
+    /** The object checkout's first transaction; {@code simulated} when dev simulation already added the credit. */
     private PendingCharge prepareObjectCheckout(UUID userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
@@ -230,13 +240,37 @@ public class BillingService {
             payment.setPaidAt(Instant.now());
             addObjectCredit(user);
             log.warn("[DEV] MONOBANK_TOKEN not set — simulated one-object purchase for {}", user.getEmail());
-            return null;
+            return new PendingCharge(payment.getId(), price, 0, null, null, true);
         }
         return new PendingCharge(payment.getId(), price, 0, null, null);
     }
 
     static String objectReturnUrl(String returnUrl) {
         return returnUrl + (returnUrl.contains("?") ? "&" : "?") + "for=object";
+    }
+
+    /**
+     * The payer comes back with {@code p=<payment id>}: the return page reads that payment
+     * ({@link #paymentOf}) to report the purchase once it is PAID (iteration-gtm-events). Not a secret —
+     * the read answers its owner only.
+     */
+    static String withPayment(String returnUrl, UUID paymentId) {
+        if (paymentId == null) {
+            return returnUrl;
+        }
+        return returnUrl + (returnUrl.contains("?") ? "&" : "?") + "p=" + paymentId;
+    }
+
+    /**
+     * One of HIS payments, for the return page: status, the amount charged and what it bought. Someone
+     * else's id reads as not found, same as a missing one.
+     */
+    @Transactional(readOnly = true)
+    public PaymentStatusResponse paymentOf(UUID paymentId, UUID userId) {
+        return paymentRepository.findById(paymentId)
+                .filter(p -> p.getUserId().equals(userId))
+                .map(PaymentStatusResponse::from)
+                .orElseThrow(() -> new ResourceNotFoundException("Payment not found: " + paymentId));
     }
 
     private void addObjectCredit(User user) {

@@ -19,6 +19,10 @@ import java.math.BigDecimal;
  * <p>One-off objects (V214): {@code objectCredits} bought and not created yet (a create at the cap spends
  * one), {@code objectPrice} what one costs, {@code objectsBoughtLastMonth} for the «PRO is cheaper» hint,
  * and {@code paidObject} the per-object caps on an object created that way (PRO's).</p>
+ *
+ * <p>{@code estimatesCreated}: estimates ever made on his objects still there, the training sample out —
+ * the PWA's `first_estimate` analytics event fires on a create while it reads 0 (iteration-gtm-events).
+ * Counts nothing for a limit.</p>
  */
 public record PlanLimitsResponse(
         Plan plan,
@@ -31,7 +35,8 @@ public record PlanLimitsResponse(
         int objectCredits,
         BigDecimal objectPrice,
         long objectsBoughtLastMonth,
-        PaidObjectLimits paidObject
+        PaidObjectLimits paidObject,
+        long estimatesCreated
 ) {
     /** Per-object caps on a one-off paid object; null = unlimited. */
     public record PaidObjectLimits(
@@ -40,7 +45,8 @@ public record PlanLimitsResponse(
             Integer maxReceiptPhotosPerObject
     ) {}
 
-    public static PlanLimitsResponse of(User user, int trialDays, BigDecimal objectPrice, long objectsBoughtLastMonth) {
+    public static PlanLimitsResponse of(User user, int trialDays, BigDecimal objectPrice, long objectsBoughtLastMonth,
+                                        long estimatesCreated) {
         Plan plan = user.getPlan();
         return new PlanLimitsResponse(
                 plan,
@@ -56,7 +62,8 @@ public record PlanLimitsResponse(
                 new PaidObjectLimits(
                         nullIfUnlimited(PlanConfig.limit(Plan.PRO, Limit.MAX_ESTIMATES_PER_PROJECT)),
                         nullIfUnlimited(PlanConfig.limit(Plan.PRO, Limit.MAX_PHOTOS_PER_OBJECT)),
-                        nullIfUnlimited(PlanConfig.limit(Plan.PRO, Limit.MAX_RECEIPT_PHOTOS_PER_OBJECT)))
+                        nullIfUnlimited(PlanConfig.limit(Plan.PRO, Limit.MAX_RECEIPT_PHOTOS_PER_OBJECT))),
+                estimatesCreated
         );
     }
 

@@ -2,6 +2,7 @@ package com.majstr.backend.controller;
 
 import com.majstr.backend.dto.CheckoutRequest;
 import com.majstr.backend.dto.CheckoutResponse;
+import com.majstr.backend.dto.PaymentStatusResponse;
 import com.majstr.backend.dto.UserResponse;
 import com.majstr.backend.entity.BillingPeriod;
 import com.majstr.backend.repository.UserTradeRepository;
@@ -15,6 +16,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -63,6 +66,14 @@ public class BillingController {
             projectService.requireUnlockable(unlock, principal.id());
         }
         return billingService.checkoutObject(principal.id(), unlock);
+    }
+
+    @Operation(summary = "One of MY payments (the return page's `p=`): status, amount charged, what it bought — "
+            + "someone else's id is 404")
+    @SecurityRequirement(name = "bearer-jwt")
+    @GetMapping("/payments/{id}")
+    public PaymentStatusResponse payment(@PathVariable UUID id, @AuthenticationPrincipal UserPrincipal principal) {
+        return billingService.paymentOf(id, principal.id());
     }
 
     @Operation(summary = "Start the one-time self-serve 5-day PRO trial (FREE only, no card) — returns the updated profile")

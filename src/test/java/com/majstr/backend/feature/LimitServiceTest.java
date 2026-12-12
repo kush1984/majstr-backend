@@ -286,6 +286,15 @@ class LimitServiceTest {
         assertThat(limits.paidObject().maxPhotosPerObject()).isEqualTo(50);
     }
 
+    @Test
+    void limitsFor_reportsTheEstimatesHeMadeAcrossHisObjects() {
+        givenUserOnPlanUnlocked(Plan.FREE);
+        given(projectRepository.sumEstimatesCreated(userId)).willReturn(4L);
+
+        // Read by the PWA's `first_estimate` event only (iteration-gtm-events).
+        assertThat(limitService.limitsFor(userId).estimatesCreated()).isEqualTo(4);
+    }
+
     // ---- limits-for-UI -----------------------------------------------------
 
     @Test

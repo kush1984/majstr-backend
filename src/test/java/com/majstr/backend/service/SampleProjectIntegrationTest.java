@@ -97,6 +97,10 @@ class SampleProjectIntegrationTest extends IntegrationTestBase {
         });
         // The cap counts every object ever made (V107) — not this one.
         assertThat(limitService.limitsFor(owner.getId()).projectsUsed()).isEqualTo(usedBefore);
+        // Its estimate is ours, not his: the PWA's `first_estimate` event still waits for his own
+        // (iteration-gtm-events) — even if the sample's counter says it made one.
+        jdbc.update("UPDATE projects SET estimates_created = 1 WHERE id = ?", sample.id());
+        assertThat(limitService.limitsFor(owner.getId()).estimatesCreated()).isZero();
         assertThatThrownBy(() -> sampleProjectService.create(owner.getId(), Trade.PLUMBING))
                 .isInstanceOf(SampleProjectExistsException.class);
     }

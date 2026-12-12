@@ -189,6 +189,6 @@ public class LimitService {
         long objectsBoughtLastMonth = paymentRepository.countPaidObjectsSince(
                 userId, Instant.now().minus(30, ChronoUnit.DAYS));
         return PlanLimitsResponse.of(user, billingProperties.trialDays(), billingProperties.objectPrice(),
-                objectsBoughtLastMonth);
+                objectsBoughtLastMonth, projectRepository.sumEstimatesCreated(userId));
     }
 }

@@ -40,6 +40,14 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
     List<UUID> findCappedIdsOldestFirst(@Param("ownerId") UUID ownerId,
                                         org.springframework.data.domain.Pageable page);
 
+    /**
+     * Estimates ever made across his objects, the training sample (V197) left out — read by the PWA's
+     * `first_estimate` analytics event only (iteration-gtm-events). An object deleted takes its count with
+     * it; that is acceptable for an event (owner, 2026-12-13), so no lifetime column.
+     */
+    @Query("SELECT COALESCE(SUM(p.estimatesCreated), 0) FROM Project p WHERE p.owner.id = :ownerId AND p.sample = false")
+    long sumEstimatesCreated(@Param("ownerId") UUID ownerId);
+
     /** Estimates ever made on this object (V39) — what the FREE per-object estimate cap counts. */
     @Query("SELECT p.estimatesCreated FROM Project p WHERE p.id = :id")
     int estimatesCreated(@Param("id") UUID id);

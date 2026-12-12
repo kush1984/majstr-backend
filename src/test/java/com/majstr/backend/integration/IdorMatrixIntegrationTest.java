@@ -264,7 +264,8 @@ class IdorMatrixIntegrationTest extends IntegrationTestBase {
     /**
      * {@code /api/public/**} is token-authorised and {@code /api/admin/**} role-authorised (both
      * covered elsewhere), {@code /api/auth/**} is pre-authentication and {@code /api/billing/**} is
-     * keyed by the caller's own subscription. Everything else under {@code /api} carrying a path
+     * keyed by the caller's own subscription — except {@code /api/billing/payments/{id}}, which reads a
+     * payment row by its id (iteration-gtm-events). Everything else under {@code /api} carrying a path
      * variable is owner-scoped by definition.
      */
     private static boolean isOwnerScopedIdBearing(String pattern) {
@@ -272,7 +273,7 @@ class IdorMatrixIntegrationTest extends IntegrationTestBase {
                 && !pattern.startsWith("/api/public/")
                 && !pattern.startsWith("/api/admin/")
                 && !pattern.startsWith("/api/auth/")
-                && !pattern.startsWith("/api/billing/")
+                && (!pattern.startsWith("/api/billing/") || pattern.startsWith("/api/billing/payments/"))
                 && pattern.contains("{");
     }
 
@@ -317,6 +318,8 @@ class IdorMatrixIntegrationTest extends IntegrationTestBase {
         c.add(watching(del("/api/cash/{id}", a.cash), "cash_entry", a.cash));
         c.add(withQuery(del("/api/cash/{id}", a.paymentReceipt), "kind=OBJECT_PAYMENT"));
         c.add(withQuery(del("/api/cash/{id}", a.expense), "kind=OBJECT_EXPENSE"));
+        // The billing return page's read of a payment (`p=` on the return URL, iteration-gtm-events).
+        c.add(get("/api/billing/payments/{id}", a.billingPayment));
         c.add(withQuery(del("/api/cash/{id}", a.projectReceipt), "kind=OBJECT_RECEIPT"));
         // A personal row's photo: every door loads through `findByIdAndOwnerId`, so a foreign id
         // is «not found» before a byte of the upload is read.
@@ -1070,13 +1073,14 @@ class IdorMatrixIntegrationTest extends IntegrationTestBase {
         UUID shoppingItem;
         UUID act;
         UUID actReceipt;
+        UUID billingPayment;
 
         List<UUID> all() {
             return Arrays.asList(client, project, estimate, estimateItem, estimateShareLink, catalogItem,
                     notice, cash, customTrade, norm, material, template, templateItem, room,
                     measurementItem, expense, payment, paymentReceipt, note, task, inboxEntry, inboxItem,
                     photo, photoFolder,
-                    message, messageFile, projectReceipt, shoppingItem, act, actReceipt);
+                    message, messageFile, projectReceipt, shoppingItem, act, actReceipt, billingPayment);
         }
     }
 
@@ -1184,6 +1188,13 @@ class IdorMatrixIntegrationTest extends IntegrationTestBase {
                 insert into payment_receipt (id, project_id, plan_payment_id, amount, received_at,
                         material_refund, created_at)
                 values (?, ?, ?, 400.00, current_date, false, now())""", id.project, id.payment);
+
+        // His own billing payment (the subscription's, not the object's money above).
+        id.billingPayment = insert("""
+                insert into payments (id, user_id, provider, amount, ccy, status, plan, days, period, kind,
+                        created_at, paid_at)
+                values (?, ?, 'MONOBANK', 149.00, 980, 'SUCCESS', 'FREE', 0, 'MONTH', 'OBJECT', now(), now())""",
+                owner);
 
         id.note = insert("""
                 insert into project_note (id, project_id, body, sort_order, created_at, updated_at)

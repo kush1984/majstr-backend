@@ -39,9 +39,10 @@ class OneOffObjectCheckoutIntegrationTest extends IntegrationTestBase {
 
         CheckoutResponse resp = billingService.checkoutObject(master.getId());
 
-        assertThat(resp.pageUrl()).endsWith("for=object");
         Map<String, Object> row = jdbc.queryForMap(
-                "SELECT kind, status, amount, plan FROM payments WHERE user_id = ?", master.getId());
+                "SELECT id, kind, status, amount, plan FROM payments WHERE user_id = ?", master.getId());
+        // Back to the return page with the payment it reads (iteration-gtm-events).
+        assertThat(resp.pageUrl()).endsWith("for=object&p=" + row.get("id"));
         assertThat(row).containsEntry("kind", "OBJECT").containsEntry("status", "SUCCESS").containsEntry("plan", "FREE");
         assertThat(jdbc.queryForObject("SELECT object_credits FROM users WHERE id = ?", Integer.class, master.getId()))
                 .isEqualTo(1);

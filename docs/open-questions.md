@@ -24,6 +24,15 @@ one-line summary — keep the item in the file as a record.
 
 ## Architecture & operations
 
+### Auto-renewals reach Google Ads as no conversion
+- **Status:** OPEN
+- **Since:** 2026-12-13 ([iteration-gtm-events.md](iteration-gtm-events.md))
+- **Context:** `purchase` is pushed by the billing return page, read off `GET /api/billing/payments/{id}`.
+  An auto-renewal charges the saved card with no return page, so it pushes nothing — intended: a renewal
+  is not an ad conversion.
+- **Notes / options:** if renewals (or a payment whose return page never ran) should reach Google Ads, a
+  server-side offline conversion import (Google Ads API, by payment id) — not the dataLayer.
+
 ### Drop the unused `template_trade_override` table
 - **Status:** OPEN
 - **Since:** 2026-11-08 (V194)

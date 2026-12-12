@@ -135,7 +135,7 @@ class BillingServiceTest {
             if (p.getId() == null) p.setId(UUID.randomUUID()); // simulate @PrePersist
             return p;
         });
-        given(monobankClient.createInvoice(anyLong(), eq(980), anyString(), anyString(), any()))
+        given(monobankClient.createInvoice(anyLong(), eq(980), anyString(), anyString(), any(), anyString()))
                 .willReturn(new MonobankClient.InvoiceCreated("inv123", "http://pay"));
 
         CheckoutResponse resp = service(props("tok")).checkout(uid, false, BillingPeriod.MONTH);
@@ -151,7 +151,7 @@ class BillingServiceTest {
         UUID uid = UUID.randomUUID();
         given(userRepository.findById(uid)).willReturn(Optional.of(verifiedFreeUser(uid)));
         given(paymentRepository.save(any(Payment.class))).willAnswer(i -> withId(i.getArgument(0)));
-        given(monobankClient.createInvoice(anyLong(), eq(980), anyString(), anyString(), any()))
+        given(monobankClient.createInvoice(anyLong(), eq(980), anyString(), anyString(), any(), anyString()))
                 .willReturn(new MonobankClient.InvoiceCreated("inv123", "http://pay"));
 
         service(props("tok")).checkout(uid, false, BillingPeriod.MONTH);
@@ -159,7 +159,7 @@ class BillingServiceTest {
         InOrder order = inOrder(paymentRepository, transactionManager, monobankClient);
         order.verify(paymentRepository).save(any(Payment.class));
         order.verify(transactionManager).commit(any());
-        order.verify(monobankClient).createInvoice(anyLong(), eq(980), anyString(), anyString(), any());
+        order.verify(monobankClient).createInvoice(anyLong(), eq(980), anyString(), anyString(), any(), anyString());
         order.verify(paymentRepository).attachInvoice(any(), eq("inv123"));
     }
 
@@ -170,7 +170,7 @@ class BillingServiceTest {
         given(userRepository.findById(uid)).willReturn(Optional.of(verifiedFreeUser(uid)));
         given(paymentRepository.save(any(Payment.class))).willAnswer(i -> saved[0] = withId(i.getArgument(0)));
         given(paymentRepository.findById(any())).willAnswer(i -> Optional.of(saved[0]));
-        given(monobankClient.createInvoice(anyLong(), eq(980), anyString(), anyString(), any()))
+        given(monobankClient.createInvoice(anyLong(), eq(980), anyString(), anyString(), any(), anyString()))
                 .willThrow(new ResourceAccessException("timeout"));
 
         assertThatThrownBy(() -> service(props("tok")).checkout(uid, false, BillingPeriod.MONTH))
@@ -671,7 +671,8 @@ class BillingServiceTest {
         UUID uid = UUID.randomUUID();
         given(userRepository.findById(uid)).willReturn(Optional.of(verifiedFreeUser(uid)));
         given(paymentRepository.save(any(Payment.class))).willAnswer(i -> withId(i.getArgument(0)));
-        given(monobankClient.createInvoice(eq(14900L), eq(980), anyString(), anyString(), any(), eq("http://ret?for=object")))
+        given(monobankClient.createInvoice(eq(14900L), eq(980), anyString(), anyString(), any(),
+                org.mockito.ArgumentMatchers.startsWith("http://ret?for=object&p=")))
                 .willReturn(new MonobankClient.InvoiceCreated("inv-obj", "http://pay"));
 
         CheckoutResponse resp = service(props("tok")).checkoutObject(uid);
@@ -688,10 +689,68 @@ class BillingServiceTest {
         given(userRepository.findById(uid)).willReturn(Optional.of(verifiedFreeUser(uid)));
         given(paymentRepository.save(any(Payment.class))).willAnswer(i -> withId(i.getArgument(0)));
         given(monobankClient.createInvoice(eq(14900L), eq(980), anyString(), anyString(), any(),
-                eq("http://ret?for=object&unlock=" + object)))
+                org.mockito.ArgumentMatchers.startsWith("http://ret?for=object&unlock=" + object + "&p=")))
                 .willReturn(new MonobankClient.InvoiceCreated("inv-obj", "http://pay"));
 
         assertThat(service(props("tok")).checkoutObject(uid, object).pageUrl()).isEqualTo("http://pay");
+    }
+
+    @Test
+    void checkout_configured_bringsThePayerBackWithThePaymentId() {
+        UUID uid = UUID.randomUUID();
+        given(userRepository.findById(uid)).willReturn(Optional.of(verifiedFreeUser(uid)));
+        Payment[] saved = new Payment[1];
+        given(paymentRepository.save(any(Payment.class))).willAnswer(i -> saved[0] = withId(i.getArgument(0)));
+        ArgumentCaptor<String> redirect = ArgumentCaptor.forClass(String.class);
+        given(monobankClient.createInvoice(anyLong(), eq(980), anyString(), anyString(), any(), redirect.capture()))
+                .willReturn(new MonobankClient.InvoiceCreated("inv123", "http://pay"));
+
+        service(props("tok")).checkout(uid, false, BillingPeriod.MONTH);
+
+        // The return page reads THIS payment to report the purchase (iteration-gtm-events).
+        assertThat(redirect.getValue()).isEqualTo("http://ret?p=" + saved[0].getId());
+    }
+
+    @Test
+    void paymentOf_hisOwnPayment_readsStatusAmountAndWhatItBought() {
+        UUID uid = UUID.randomUUID();
+        UUID pid = UUID.randomUUID();
+        given(paymentRepository.findById(pid)).willReturn(Optional.of(Payment.builder()
+                .id(pid).userId(uid).amount(new java.math.BigDecimal("149.00")).ccy(980)
+                .status(PaymentStatus.SUCCESS).plan(Plan.FREE).kind(PaymentKind.OBJECT).build()));
+
+        var read = service(props("tok")).paymentOf(pid, uid);
+
+        assertThat(read.id()).isEqualTo(pid);
+        assertThat(read.paid()).isTrue();
+        assertThat(read.amount()).isEqualByComparingTo("149");
+        assertThat(read.currency()).isEqualTo("UAH");
+        assertThat(read.kind()).isEqualTo("OBJECT");
+    }
+
+    @Test
+    void paymentOf_aPendingSubscription_isNotPaidYetAndReadsAsPro() {
+        UUID uid = UUID.randomUUID();
+        UUID pid = UUID.randomUUID();
+        given(paymentRepository.findById(pid)).willReturn(Optional.of(Payment.builder()
+                .id(pid).userId(uid).amount(new java.math.BigDecimal("199.00")).ccy(980)
+                .status(PaymentStatus.PENDING).plan(Plan.PRO).kind(PaymentKind.CHECKOUT).build()));
+
+        var read = service(props("tok")).paymentOf(pid, uid);
+
+        assertThat(read.paid()).isFalse();
+        assertThat(read.kind()).isEqualTo("PRO");
+    }
+
+    @Test
+    void paymentOf_someoneElsesPayment_isNotFound() {
+        UUID pid = UUID.randomUUID();
+        given(paymentRepository.findById(pid)).willReturn(Optional.of(Payment.builder()
+                .id(pid).userId(UUID.randomUUID()).amount(java.math.BigDecimal.TEN).ccy(980)
+                .status(PaymentStatus.SUCCESS).plan(Plan.PRO).kind(PaymentKind.CHECKOUT).build()));
+
+        assertThatThrownBy(() -> service(props("tok")).paymentOf(pid, UUID.randomUUID()))
+                .isInstanceOf(com.majstr.backend.exception.ResourceNotFoundException.class);
     }
 
     @Test
