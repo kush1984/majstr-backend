@@ -108,7 +108,12 @@ one-line summary — keep the item in the file as a record.
   link-row definition and say so on the admin screen.
 
 ### A sheet that navigates as it saves leaves one dead «Назад» — після мітапу
-- **Status:** OPEN
+- **Status:** RESOLVED 2026-12-12 (PWA 1.107.1). `modalHistory` intercepts the router's push. A push to
+  ANOTHER path made while the browser stands on a sheet's own top entry replaces that entry, so the sheet
+  leaves with its screen and one «Назад» is one screen back. A push that keeps the path (`?tab=`) is left
+  as it was. The test `src/lib/modalHistory.navigate.test.tsx` failed before the fix. Checked in Chromium,
+  and «Скасувати» on the leave guard is unaffected. Not covered: two sheets open one over the other where
+  the inner one navigates, which leaves the outer sheet's entry (rare).
 - **Since:** 2026-10-18, P1 before the meetup (review-golden-path P1-1)
 - **Context:** an open `Modal` owns one history entry. When its own button navigates (save → the new
   screen), the navigation is pushed above that entry and taking it out would undo the navigation, so it

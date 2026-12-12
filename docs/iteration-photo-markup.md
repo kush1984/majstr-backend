@@ -530,6 +530,20 @@ level on a slanting wall with its grid, «≈ 4,3 м» on a 4 m wall with no typ
 cross for corners tapped across, and a leg overshooting the edge lost «Рівно» (the margin went from 4 %
 to 10 %, and the wall is now the one the leg starts on). Not tried on a real phone.
 
-Not done: openings' sizes read off the reference (the keypad could offer «з фото ≈ 0,9 × 2,0»), and the
-reference as the wall in «В обміри». Both read the same `planeFrame` when wanted.
+Openings and «В обміри» from the reference: see the next section.
+
+## Openings and «В обміри» from the reference (PWA 1.107.1, 2026-12-12)
+
+- **An opening drawn on a reference** gets a button in its keypad: «З фото (еталон): ≈ 54 × 218 см —
+  взяти». It is measured on the wall by `openingOnPlane`: the mean of the top and bottom edges × the mean
+  of the sides, to 10 mm, with all four corners on one reference. The button FILLS width and height and
+  moves on to the count. Nothing is put in silently, so the rule that a figure read off the photo never
+  becomes a measurement unless he takes it holds. On a slanted wall the screen rectangle round a door is
+  a little larger than the door, which is why it says «≈» and stays editable.
+- **«В обміри»**: a wall with no typed size in a direction takes the BIGGEST reference's width / height
+  (`biggestPlane`). It is shown in the sheet and stays his to change. A typed size still wins, and a
+  photo with no reference reads exactly as before. A reference says «стіна» in `guessKind`.
+- Tests in `markupPlane.test.ts`: the square-on and angled door, nothing offered off a reference or on
+  one with no size, and «В обміри» with and without a typed width. Looked at in Chromium at 375 px: the
+  button, filled fields, no horizontal scroll.
 
