@@ -4544,7 +4544,8 @@ one-line summary — keep the item in the file as a record.
 
 ### The PWA's main chunk is past 2 MB
 
-- **Status:** OPEN
+- **Status:** RESOLVED (2026-12-13, PWA 1.108.1 `69858ae`) — every screen but the landing is its own chunk;
+  `main` 2.19 MB → 1.25 MB (391 KB gzip). Details: [iteration-lazy-screens.md](iteration-lazy-screens.md).
 - **Since:** 2026-12-01, PWA `dff17f9`
 - **Context:** `main-*.js` crossed Workbox's 2 MiB precache default on Cloudflare and 1.98.0 failed to
   deploy; the cap was raised to 4 MiB. Splitting the main chunk (lazy routes) is the real fix, before it
