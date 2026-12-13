@@ -547,3 +547,12 @@ Openings and «В обміри» from the reference: see the next section.
   one with no size, and «В обміри» with and without a typed width. Looked at in Chromium at 375 px: the
   button, filled fields, no horizontal scroll.
 
+
+## The «＋» button after a reference read «markup.toolNames.plane» (PWA 1.108.2, 2026-12-13)
+
+- After a reference is placed, VIEW's repeat button («＋ Розмір», ImageMeter's «Add») names the last tool
+  through `markup.toolNames.<tool>`. 1.107.0 added the tool and never added its name, so the master saw
+  the raw key (owner's screenshot). Both bundles now say «Еталон стіни» / «Wall reference», the same as «Ще».
+- The static key scan in `i18nKeys.test.ts` cannot see a key built at runtime, so `editorState.test.ts`
+  now holds a `Record<Tool, true>`. Adding a tool without its line fails `typecheck:tests`, and a tool
+  with no name in either bundle fails the test. Checked red without the fix.
