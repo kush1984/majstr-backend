@@ -24,6 +24,24 @@ one-line summary — keep the item in the file as a record.
 
 ## Architecture & operations
 
+### The object card's progress reads the works axis one object at a time
+- **Status:** DEFERRED
+- **Since:** 2026-12-14 ([iteration-object-card-progress.md](iteration-object-card-progress.md))
+- **Context:** `ProjectService.listForOwner` calls `WorksAxis.of` for every object «В роботі» — about ten
+  small queries each. Fine while the DB answers in milliseconds (readiness ≈ liveness, measured 2026-12-14)
+  and a master has a handful of active objects.
+- **Notes / options:** if the list slows for a master with dozens of active objects, batch the axis
+  (`… WHERE project_id IN (:ids) GROUP BY project_id`) — but as ONE implementation the economy also reads,
+  never a second copy of the sums beside the per-object ones.
+
+### Paid in full, positions still open — the object stays «В роботі»
+- **Status:** RESOLVED
+- **Since:** 2026-12-14 (owner's question)
+- **Context:** should a fully paid object with open positions close by itself?
+- **Resolution:** no — payment is not work (advances, material money). Only the master closes an object: a
+  SIGNED FINAL act, «Закрити позиції» closing the last line (the app asks «Завершити?»), or «Завершити».
+  The card's «Роботи 60 % · Оплата 100 %» is the hint.
+
 ### Auto-renewals reach Google Ads as no conversion
 - **Status:** OPEN
 - **Since:** 2026-12-13 ([iteration-gtm-events.md](iteration-gtm-events.md))

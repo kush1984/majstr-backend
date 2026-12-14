@@ -43,13 +43,27 @@ public record ProjectResponse(
          *  ones included (iteration-read-only-objects). */
         int estimatesCreated,
         /** What the client still owes (V238) — set only on an object «Очікує оплату»; null otherwise. */
-        BigDecimal clientOwes
+        BigDecimal clientOwes,
+        /** The card's «Роботи N % · Оплата N %» (object-card-progress) — set only on an object «В роботі»
+         *  in the list, from the economy's own works axis; null otherwise. */
+        WorkProgress progress
 ) {
+    /** The economy's works axis in three figures: «За договором», «Виконано» (acts + closed by hand)
+     *  and «Отримано» for the work. The PWA turns both shares into percent the way the economy does. */
+    public record WorkProgress(BigDecimal contracted, BigDecimal done, BigDecimal paid) {}
+
     /** This response with the debt the card shows on an object waiting for its money. */
     public ProjectResponse withClientOwes(BigDecimal owes) {
         return new ProjectResponse(id, name, address, status, stage, description, clientId, clientFullName,
                 latestEstimateTotal, estimateStatus, unreadQuestions, completedAt, createdAt, updatedAt, sample,
-                portalSummaryAtBottom, paid, readOnly, estimatesCreated, owes);
+                portalSummaryAtBottom, paid, readOnly, estimatesCreated, owes, progress);
+    }
+
+    /** This response with the progress line the card shows on an object «В роботі». */
+    public ProjectResponse withProgress(WorkProgress p) {
+        return new ProjectResponse(id, name, address, status, stage, description, clientId, clientFullName,
+                latestEstimateTotal, estimateStatus, unreadQuestions, completedAt, createdAt, updatedAt, sample,
+                portalSummaryAtBottom, paid, readOnly, estimatesCreated, clientOwes, p);
     }
 
     /** Use when neither the latest-estimate summary nor the stage flags are loaded (e.g. a
@@ -82,8 +96,8 @@ public record ProjectResponse(
                 project.isPortalSummaryAtBottom(),
                 project.getPaidAt() != null,
                 readOnly,
-                project.getEstimatesCreated()
-        ,
+                project.getEstimatesCreated(),
+                null,
                 null);
     }
 }

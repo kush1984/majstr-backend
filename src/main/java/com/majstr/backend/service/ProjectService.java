@@ -1,5 +1,6 @@
 package com.majstr.backend.service;
 
+import com.majstr.backend.dto.ObjectEconomyActsResponse;
 import com.majstr.backend.dto.ProjectRequest;
 import com.majstr.backend.dto.ProjectResponse;
 import com.majstr.backend.entity.Client;
@@ -65,6 +66,7 @@ public class ProjectService {
     private final WorkActReceiptRepository workActReceiptRepository;
     private final WorkActRepository workActRepository;
     private final ClientDebtCalculator debtCalculator;
+    private final WorksAxis worksAxis;
     private final ProjectDeleteGuard deleteGuard;
     private final StorageCleanup cleanup;
     private final SignedDocumentRepository signedDocumentRepository;
@@ -156,8 +158,8 @@ public class ProjectService {
         Map<UUID, StageFlags> flags = loadStageFlags(projectIds);
         Predicate<Project> writable = objectWriteGuard.writableIn(projects.get(0).getOwner());
         List<ProjectResponse> all = projects.stream()
-                .map(p -> withDebt(p, toResponse(p, summaries.get(p.getId()), unread.getOrDefault(p.getId(), 0L),
-                        flags.get(p.getId()), !writable.test(p))))
+                .map(p -> withProgress(withDebt(p, toResponse(p, summaries.get(p.getId()),
+                        unread.getOrDefault(p.getId(), 0L), flags.get(p.getId()), !writable.test(p)))))
                 .toList();
         return stage == null ? all : all.stream().filter(r -> r.stage() == stage).toList();
     }
@@ -394,6 +396,24 @@ public class ProjectService {
         return project.getStatus() == ProjectStatus.AWAITING_PAYMENT
                 ? response.withClientOwes(debtCalculator.owes(project.getId()))
                 : response;
+    }
+
+    /**
+     * The card's progress line (object-card-progress), read only for an object «В роботі» — the
+     * economy's own works axis ({@link WorksAxis}), so the card and the economy never disagree. An
+     * object whose signed estimates are all left out of the economy has no contract to measure: none.
+     */
+    private ProjectResponse withProgress(ProjectResponse response) {
+        if (response.stage() != ObjectStage.IN_PROGRESS) {
+            return response;
+        }
+        ObjectEconomyActsResponse axis = worksAxis.of(response.id());
+        if (axis.contracted().signum() <= 0) {
+            return response;
+        }
+        BigDecimal manual = axis.acceptedManually() == null ? BigDecimal.ZERO : axis.acceptedManually();
+        return response.withProgress(new ProjectResponse.WorkProgress(
+                axis.contracted(), axis.acceptedByActs().add(manual), axis.received()));
     }
 
     private static ProjectResponse toResponse(Project project, EstimateSummary summary, long unreadQuestions,

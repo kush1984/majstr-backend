@@ -22,15 +22,12 @@ import com.majstr.backend.exception.ExpenseLinkedToReceiptException;
 import com.majstr.backend.exception.ResourceNotFoundException;
 import com.majstr.backend.feature.Feature;
 import com.majstr.backend.feature.FeatureGuard;
-import com.majstr.backend.repository.EstimateItemManualCloseRepository;
 import com.majstr.backend.repository.EstimateItemRepository;
 import com.majstr.backend.repository.EstimateRepository;
 import com.majstr.backend.repository.ObjectExpenseRepository;
-import com.majstr.backend.repository.PaymentReceiptRepository;
 import com.majstr.backend.repository.ProjectReceiptRepository;
 import com.majstr.backend.repository.UserRepository;
 import com.majstr.backend.repository.WorkActItemRepository;
-import com.majstr.backend.repository.WorkActReceiptRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -72,12 +69,10 @@ public class ObjectExpenseService {
     private final FeatureGuard featureGuard;
     private final PaymentService paymentService;
     private final WorkActItemRepository workActItemRepository;
-    private final EstimateItemManualCloseRepository manualCloseRepository;
-    private final WorkActReceiptRepository workActReceiptRepository;
-    private final PaymentReceiptRepository paymentReceiptRepository;
     private final ProjectReceiptRepository projectReceiptRepository;
     private final MaterialRefundCalculator refundCalculator;
     private final ReopenGuard reopenGuard;
+    private final WorksAxis worksAxis;
 
     @Transactional
     public ExpenseResponse add(UUID objectId, UUID ownerId, ExpenseRequest req) {
@@ -191,7 +186,7 @@ public class ObjectExpenseService {
         // same gated tier as payments and internals, so it rides the same soft check rather than a
         // 403 of its own.
         List<SignedEstimatePanelResponse> panels = signedEstimatePanels(objectId, enabled);
-        ObjectEconomyActsResponse acts = actsAxis(objectId);
+        ObjectEconomyActsResponse acts = worksAxis.of(objectId);
         ObjectEconomyMaterialsResponse materials = materialsAxis(objectId);
         PaymentsSummaryResponse payments = enabled ? paymentService.summaryUnchecked(objectId) : null;
         // ALWAYS null (review B-85). `internals` was {expenses, profit}, and «Прибуток» left the
@@ -202,24 +197,6 @@ public class ObjectExpenseService {
         // removing it is a contract change for both repos, and an aggregate query per request for a
         // figure nobody reads is not.
         return new ObjectEconomyResponse(panels, acts, materials, payments, null);
-    }
-
-    /** The FREE-visible works axis (acts iteration): contracted / accepted-by-acts / received,
-     *  computed unconditionally — the same {@code sumIncomeCounted} the payments summary uses for
-     *  «За договором», so the two figures never disagree. */
-    private ObjectEconomyActsResponse actsAxis(UUID objectId) {
-        BigDecimal contracted = estimateRepository.sumIncomeCounted(objectId);
-        // Lines + re-billed receipts: both are on the act the client signed, and both were absorbed
-        // into «За договором» by ActAddendumCreator — count one without the other and the axis lies.
-        BigDecimal accepted = workActItemRepository.sumSignedActLineTotals(objectId)
-                .add(workActReceiptRepository.sumSignedActReceipts(objectId));
-        // Payment for the WORK only: the client's material money is his, not progress on the
-        // contract (object-money iteration) — the same split «Залишок» is measured with.
-        BigDecimal received = refundCalculator.forObject(objectId)
-                .workPaid(paymentReceiptRepository.sumByProjectId(objectId));
-        // The master's own «Закрити позиції» marks (V236) — work done without an act, owner-only.
-        BigDecimal manual = manualCloseRepository.sumClosedValue(objectId);
-        return new ObjectEconomyActsResponse(contracted, accepted, received, manual);
     }
 
     /** The FREE-visible materials axis (V129): what the client still owes for material the

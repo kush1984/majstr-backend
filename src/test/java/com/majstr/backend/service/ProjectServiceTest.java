@@ -57,6 +57,15 @@ class ProjectServiceTest {
     @Mock com.majstr.backend.repository.WorkActRepository workActRepository;
     // Completing asks what the client still owes (V238); nothing, unless a test says otherwise.
     @Mock ClientDebtCalculator debtCalculator;
+    // An object «В роботі» on the list carries its works axis (object-card-progress); empty unless a test says.
+    @Mock WorksAxis worksAxis;
+
+    @org.junit.jupiter.api.BeforeEach
+    void noContract() {
+        java.math.BigDecimal z = java.math.BigDecimal.ZERO;
+        org.mockito.Mockito.lenient().when(worksAxis.of(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new com.majstr.backend.dto.ObjectEconomyActsResponse(z, z, z, z));
+    }
 
     @org.junit.jupiter.api.BeforeEach
     void nothingOwed() {
@@ -306,6 +315,49 @@ class ProjectServiceTest {
         List<ProjectResponse> shown = projectService.listForOwner(ownerId, ObjectStage.IN_PROGRESS);
 
         assertThat(shown).extracting(ProjectResponse::id).containsExactly(inProgressId);
+    }
+
+    // ---- object-card-progress: «Роботи N % · Оплата N %» on an object «В роботі» -------------------
+
+    @Test
+    void list_inProgress_carriesTheEconomysWorksAxis_manualClosesCountAsDone() {
+        Project p = owned(ProjectStatus.IN_PROGRESS, null);
+        given(projectRepository.findByOwnerIdOrderByCreatedAtDesc(ownerId)).willReturn(List.of(p));
+        given(estimateRepository.findLatestEstimateSummaries(anyCollection())).willReturn(List.of());
+        given(projectRepository.findStageFlags(anyCollection())).willReturn(List.<Object[]>of(
+                new Object[]{projectId, true, false}));
+        given(worksAxis.of(projectId)).willReturn(new com.majstr.backend.dto.ObjectEconomyActsResponse(
+                new java.math.BigDecimal("10000"), new java.math.BigDecimal("4000"),
+                new java.math.BigDecimal("10000"), new java.math.BigDecimal("2000")));
+
+        ProjectResponse.WorkProgress progress = projectService.listForOwner(ownerId, null).get(0).progress();
+
+        assertThat(progress).isNotNull();
+        assertThat(progress.contracted()).isEqualByComparingTo("10000");
+        assertThat(progress.done()).isEqualByComparingTo("6000");   // acts 4 000 + closed by hand 2 000
+        assertThat(progress.paid()).isEqualByComparingTo("10000");  // fully paid, still «В роботі»
+    }
+
+    @Test
+    void list_inProgress_withNothingCountedInTheEconomy_hasNoProgress() {
+        Project p = owned(ProjectStatus.IN_PROGRESS, null);
+        given(projectRepository.findByOwnerIdOrderByCreatedAtDesc(ownerId)).willReturn(List.of(p));
+        given(estimateRepository.findLatestEstimateSummaries(anyCollection())).willReturn(List.of());
+        given(projectRepository.findStageFlags(anyCollection())).willReturn(List.<Object[]>of(
+                new Object[]{projectId, true, false}));
+
+        assertThat(projectService.listForOwner(ownerId, null).get(0).progress()).isNull();
+    }
+
+    @Test
+    void list_notInProgress_neverReadsTheWorksAxis() {
+        Project p = owned(ProjectStatus.DRAFT, null);
+        given(projectRepository.findByOwnerIdOrderByCreatedAtDesc(ownerId)).willReturn(List.of(p));
+        given(estimateRepository.findLatestEstimateSummaries(anyCollection())).willReturn(List.of());
+        given(projectRepository.findStageFlags(anyCollection())).willReturn(List.of());
+
+        assertThat(projectService.listForOwner(ownerId, null).get(0).progress()).isNull();
+        org.mockito.Mockito.verifyNoInteractions(worksAxis);
     }
 
     @Test

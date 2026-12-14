@@ -36,7 +36,7 @@ import java.util.List;
  * <ul>
  *   <li>the act's ADDITIONAL (off-estimate) positions AND its re-billed receipts are rolled into a
  *       SIGNED, counted, non-shared ADDENDUM estimate, so «За договором» absorbs them and «Прийнято
- *       актами» can never exceed it (the invariant enforced in {@code ObjectExpenseService.actsAxis});</li>
+ *       актами» can never exceed it (the invariant enforced in {@code WorksAxis});</li>
  *   <li>each receipt is optionally posted as a MATERIALS expense ({@code receipts_to_expenses}) so
  *       «Прибуток» is not inflated by pass-through money the client merely reimburses.</li>
  * </ul>

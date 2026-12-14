@@ -36,7 +36,7 @@ import java.util.UUID;
  * verbatim from the request and derived only {@code estimateId} server-side, so a line could claim
  * to close «Штукатурка, 250 ₴/м²» while billing 900 ₴/м², or close 200 м² of a 100 м² position.
  * Both raise «Прийнято актами» above «За договором» — the one invariant the whole acts chain
- * exists to keep ({@code ObjectExpenseService.actsAxis}).</p>
+ * exists to keep ({@code WorksAxis}).</p>
  *
  * <h2>The rules</h2>
  * <ul>

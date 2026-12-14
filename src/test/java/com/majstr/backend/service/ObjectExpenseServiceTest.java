@@ -61,9 +61,12 @@ class ObjectExpenseServiceTest {
     private final DefaultFeatureGuard featureGuard = new DefaultFeatureGuard();
 
     private ObjectExpenseService service() {
+        // The REAL works axis over the mocked repositories: the economy's figures are what it is about.
+        WorksAxis worksAxis = new WorksAxis(estimateRepository, workActItemRepository, workActReceiptRepository,
+                paymentReceiptRepository, manualCloseRepository, refundCalculator);
         return new ObjectExpenseService(expenseRepository, estimateRepository, estimateItemRepository, projectService,
-                userRepository, featureGuard, paymentService, workActItemRepository, manualCloseRepository, workActReceiptRepository,
-                paymentReceiptRepository, projectReceiptRepository, refundCalculator, reopenGuard);
+                userRepository, featureGuard, paymentService, workActItemRepository, projectReceiptRepository,
+                refundCalculator, reopenGuard, worksAxis);
     }
 
     /** The works axis sums two queries (act lines + act receipts) and adds them — both are
