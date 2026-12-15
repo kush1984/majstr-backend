@@ -3929,6 +3929,42 @@ one-line summary — keep the item in the file as a record.
   deleted from the PWA. Still left: the backend plan code (split, overflow TRANSFER/RESERVE,
   `surplusIdOf`) and the 8 stage rows on prod, untouched.
 
+### Masters going «white» (ФОП) — what Majstr does and does not do for them
+- **Status:** OPEN
+- **Since:** 2026-12-14 (owner, from talks with masters)
+- **Context:** more and more masters open a ФОП and leave cash-only work. They get new needs at once:
+  documents for the client, a record of income, money put aside for the single tax + ЄСВ. The owner
+  asked whether Majstr can help them, and where the line is.
+- **Decided (owner, 2026-12-14) — NOT ours:**
+  1. **Opening a ФОП** — the master does it himself in Дія, online. At most we link to it from content.
+  2. **Tax declarations and bookkeeping** — no tax calculation, no declaration, no «бухгалтерія».
+     Reasons: liability (a wrong figure is a fine for the master and the blame is the app's); the
+     banks' ФОП apps (mono, Приват) already count the tax and file the declaration for free; and it
+     blurs the product — Majstr is about the OBJECT (measurements → estimate → act → the client's money),
+     bookkeeping is a separate world with law changes every year.
+  - Marketing line that keeps this honest: «ФОП відкриваєш у Дії, податки — через банк, а все по
+    об'єкту веде Majstr». Never claim Majstr «рахує податки» or «подає декларацію».
+- **Already there:** «Налаштування» requisites (`RequisitesRequest`: legal name, РНОКПП, address,
+  IBAN, bank, VAT payer/id, `taxGroup`, `taxRate`) printed on the work act (`WorkActPdfService`, frozen
+  into the signed snapshot); the act itself is the document a ФОП hands the client; the client pays
+  from the portal to the card / IBAN + NBU QR (V217); «Мої гроші» unions payments and expenses.
+- **Notes / options — the «before the accountant» toolkit (each a separate step, none started):**
+  1. **Check the estimate PDF** prints the same ФОП requisites as the act (today only the act is known
+     to) — a white master sends the estimate as an offer.
+  2. **«Рахунок на оплату»** — one tap from the object: requisites + IBAN + amount (the act's «До
+     сплати» or the economy «Залишок»), PDF + portal link. Also covers «No amount in the QR» above
+     (V217 item 3). No VAT logic beyond printing what the master set.
+  3. **Income list for a period** — every client payment (`payment_receipt`) for a quarter, CSV/PDF, to
+     reconcile with the bank / hand to an accountant. A LIST, never a tax figure.
+  4. **«Відкласти на податки»** — the master types HIS monthly sum (e.g. 5 000 ₴) and «Мої гроші» shows
+     it as an expense, so «заробив» is honest. We never compute the sum from `taxGroup`/`taxRate` —
+     rates and minimum wage change yearly (2027 budget draft: МЗП 9 546 ₴; ПДВ for ФОП talked about but
+     2027 stays on the current rules per Мінфін). Poll in the channel: only 33 % subtract taxes.
+- **Content side (not code):** a lesson / live with an accountant «Відкриваю ФОП: група, КВЕД, скільки
+  платити, які документи давати клієнту»; a short post on deadlines (changing the group from 1 Jan
+  2027 — application by 16 Dec 2026, leaving the simplified system by 21 Dec). Advice on group/КВЕД
+  comes from the accountant, not from us.
+
 ## Features in the catalog enum but not implemented
 
 ### PHOTO_REPORTS

@@ -1589,7 +1589,7 @@
         // The Ukrainian date already ends in «р.» — no second full stop after it.
         const date = dateFormat.format(new Date());
         box.textContent = 'Дякуємо! ' + what + ' ' + date + (date.endsWith('.') ? '' : '.')
-            + ' Майстер уже отримав сповіщення.';
+            + ' Майстер побачить це у своєму застосунку.';
         root.prepend(box);
         box.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }

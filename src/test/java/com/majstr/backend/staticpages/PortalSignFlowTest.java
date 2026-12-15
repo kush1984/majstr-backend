@@ -26,7 +26,7 @@ class PortalSignFlowTest {
         assertThat(page).contains("render(portalToken ? data : adaptLegacy(data));")
                 .contains("showSigned('Кошторис підписано')")
                 .contains("showSigned('Приймання робіт підтверджено')")
-                .contains("Майстер уже отримав сповіщення.");
+                .contains("Майстер побачить це у своєму застосунку.");
     }
 
     @Test
