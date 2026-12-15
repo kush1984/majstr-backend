@@ -1111,9 +1111,24 @@ one-line summary — keep the item in the file as a record.
   (`enableAutoRenewNoCardHint`). The **zero-charge verification invoice** is the shared
   future improvement for both this and the card-swap case — same monobank-capability
   question.
+- **Update (2026-12-15, iteration-auto-renew-2 — status unchanged):** the capability exists — `invoice/create`
+  with `paymentType: "verification"`, `amount: 0` and `saveCardData.saveCard: true` checks a card without
+  charging it. Waits for tokenization to be switched on for the merchant (see «monobank card tokenization —
+  switched on» below); the card then arrives through the same `walletData` path (`card_save`).
+- **Decided for later (owner, 2026-12-15):** «давай поки без кнопки — але запиши на майбутнє». The shape agreed:
+  ONLY for a master who already pays (PRO active, no card saved), quietly in Профіль → «Підписка», no pop-ups or
+  banners; wording «Щоб не згадувати про оплату щомісяця. Збережемо картку — нічого не списуємо зараз. Перше
+  списання 299 ₴ — <кінець оплаченого періоду>. Вимкнути — одним тапом тут же.»; a confirmation with that date
+  after; the same flow as «Змінити картку» and as the target of «Не вдалося списати… оновіть картку». Needs a
+  payment kind that never extends PRO (migration + CHECK), the endpoint, the profile button, tests. Concern the
+  owner raised: a 0 ₴ card form may look like a trick to a new user — hence paying masters only. Unknown until
+  tried: whether verification works via the monobank app / Apple Pay / Google Pay, and whether a bank shows
+  «0 ₴ Majstr» on the statement. Revisit after a month of the box at checkout (admin: «З автопродовженням»).
 
 ### Auto-renew: push notification on T-3 in addition to email
-- **Status:** OPEN
+- **Status:** RESOLVED 2026-12-15 ([iteration-auto-renew-2.md](iteration-auto-renew-2.md)) — `AutoRenewNotices`
+  sends the T-3 reminder, «PRO продовжено», and the first/last failed charge through `MasterNotifier`
+  (push + Telegram) beside the letter.
 - **Since:** Auto-renew iteration (2026-07-05)
 - **Context:** The T-3 renewal reminder is email-only (`sendRenewReminderEmail`). We
   already have a working Web Push channel (`PushService`, VAPID) used for sign/question
@@ -1131,6 +1146,22 @@ one-line summary — keep the item in the file as a record.
 - **Update (2026-11-26, V226 — status unchanged):** trial-ending and PRO-ending reminders now go through
   `MasterNotifier` (push + Telegram). The T-3 auto-renew reminder is still email-only; adding it is one
   `masterNotifier.notify(...)` beside the email.
+- **Resolution (2026-12-15):** done in V243's iteration; the reminder stays inside `AutoRenewService` (the charge
+  job now re-checks everything under a row lock, so a reminder bug cannot reach a charge).
+
+### monobank card tokenization — switched on, live 48 h after 2026-12-15
+- **Status:** IN_PROGRESS — monobank enabled it for our terminal on 2026-12-15 18:18, «запрацює через 48 годин»
+- **Since:** 2026-12-15 ([iteration-auto-renew-2.md](iteration-auto-renew-2.md))
+- **Context:** 4 of 7 payers ticked «Продовжувати автоматично», 0 cards saved: a prod invoice came back with
+  no `walletData` at all — tokenization is off for a merchant by default. monobank's answer: it is on now;
+  **paying in the monobank app never saves a card**, a card or Apple Pay / Google Pay does. The PWA says so
+  under the box (`billing.autoRenewPayHow`), and a payment made in the app (`paymentInfo.paymentMethod =
+  monobank`, no walletData) is closed FAILED at once with «оплатіть карткою, Apple Pay чи Google Pay» — no
+  Sentry alarm, it is expected.
+- **Notes / options:** after 2026-12-17 ~18:30 — monobank's own check: create an invoice with `saveCardData`
+  and expect `invoiceId` + `pageUrl` with no error; then set `BILLING_TOKENIZATION_ENABLED=true` on Railway (no
+  deploy) and make one real 299 ₴ payment BY CARD with the box; check `payments.card_save = 'SAVED'`, refund it
+  in the monobank cabinet if wanted. The API has no field to hide the app button on the payment page.
 
 ### Auto-renew: recurring-charge clause in the public offer
 - **Status:** OPEN
@@ -1139,6 +1170,9 @@ one-line summary — keep the item in the file as a record.
   real recurring charges run against saved cards, the offer must state the recurring nature
   (amount, cadence, that the card is charged automatically, how to cancel) — a legal and
   card-scheme requirement for merchant-initiated payments.
+- **Update (2026-12-15):** more pressing now — auto-renew is default-ON once tokenization is enabled
+  (iteration-auto-renew-2). The owner deferred the wording; the pay button already says the cadence, the sum
+  and where to switch it off.
 - **Notes / options:** When the offer is drafted, add an auto-renewal clause: 299 ₴/month,
   charged automatically until cancelled, one-tap cancel in the profile, T-3 reminder. Link
   it from the checkout modal near the auto-renew checkbox. Tied to the broader

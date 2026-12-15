@@ -74,33 +74,6 @@ public class MonobankClient {
     }
 
     /**
-     * The first tokenized card in a wallet (cardToken + masked PAN), or null if none
-     * yet. Called after a tokenizing checkout succeeds to persist the token.
-     * {@code GET /api/merchant/wallet?walletId=...}.
-     */
-    @SuppressWarnings("unchecked")
-    public WalletCard firstWalletCard(String walletId) {
-        Map<String, Object> resp = restClient.get()
-                .uri(props.monobankApiBase() + "/api/merchant/wallet?walletId=" + walletId)
-                .header("X-Token", props.monobankToken())
-                .retrieve()
-                .body(Map.class);
-        if (resp == null) {
-            return null;
-        }
-        Object wallet = resp.get("wallet");
-        if (!(wallet instanceof java.util.List<?> cards) || cards.isEmpty()) {
-            return null;
-        }
-        Map<String, Object> card = (Map<String, Object>) cards.get(0);
-        String token = (String) card.get("cardToken");
-        if (token == null) {
-            return null;
-        }
-        return new WalletCard(token, (String) card.get("maskedPan"));
-    }
-
-    /**
      * Merchant-initiated charge of a saved card token (auto-renewal). Returns the
      * gateway invoice id; the actual result arrives via the SAME invoice-status
      * webhook (so idempotency reuses {@code payments.invoice_id}).
@@ -173,7 +146,4 @@ public class MonobankClient {
     }
 
     public record InvoiceCreated(String invoiceId, String pageUrl) {}
-
-    /** A tokenized card: the token (sensitive) + masked PAN (display-safe). */
-    public record WalletCard(String cardToken, String maskedPan) {}
 }

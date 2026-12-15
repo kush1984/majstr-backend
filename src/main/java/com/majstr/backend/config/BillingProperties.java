@@ -47,7 +47,11 @@ public record BillingProperties(
         // master losing features he is using, and that is worth saying more than once.
         int trialReminderDays,
         // One-off object without a subscription (V214): the price of one object credit.
-        BigDecimal objectPrice
+        BigDecimal objectPrice,
+        // monobank card tokenization is switched on for the merchant (it is OFF by default there —
+        // ask their support). Until it is, «Продовжувати автоматично» is not offered: a checkout
+        // that asks to save the card would get no token and quietly stay a one-time payment.
+        boolean tokenizationEnabled
 ) {
     public boolean isConfigured() {
         return monobankToken != null && !monobankToken.isBlank();

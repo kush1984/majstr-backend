@@ -848,7 +848,7 @@
         const planRows = Object.entries(m.planDistribution)
             .map(([plan, n]) => `<div class="stat"><div class="label">План ${plan}</div><div class="value">${n}</div></div>`)
             .join('');
-        renderSubscriptions(m.subscriptions);
+        renderSubscriptions(m.subscriptions, m);
         document.getElementById('overview').innerHTML = `
             <div class="stat"><div class="label">Усього користувачів</div><div class="value">${numberFormat.format(m.usersTotal)}</div></div>
             <div class="stat"><div class="label">Нових сьогодні</div><div class="value">${m.usersNewToday}</div></div>
@@ -857,7 +857,6 @@
             <div class="stat"><div class="label">Активних (30 днів)</div><div class="value">${m.usersActive30d}</div></div>
             <div class="stat"><div class="label">Конверсія в платні</div><div class="value">${m.conversionRatePercent}%</div><div class="sub">хто реально заплатив</div></div>
             <div class="stat"><div class="label">Churn (з минулого місяця)</div><div class="value">${m.churn.churned}</div><div class="sub">з ${m.churn.activeLastMonth} активних</div></div>
-            <div class="stat"><div class="label">Автопродовження увімк.</div><div class="value">${m.autoRenewUsers}</div><div class="sub">MRR-сигнал</div></div>
             <div class="stat"><div class="label">Реферальні винагороди</div><div class="value">${m.referralRewards}</div><div class="sub">майстер→майстер</div></div>
             ${planRows}
         `;
@@ -872,7 +871,7 @@
      * PRO: 2», which counts a five-day trial and a staff grant as customers — so the day the first
      * real subscription arrived, nothing on this screen changed.
      */
-    function renderSubscriptions(s) {
+    function renderSubscriptions(s, m) {
         const box = document.getElementById('subs');
         if (!s) { box.innerHTML = '<p class="muted">Немає даних.</p>'; return; }
         box.innerHTML = `
@@ -882,6 +881,8 @@
             <div class="stat"><div class="label">Видано адміном</div><div class="value">${s.granted}</div><div class="sub">без оплати</div></div>
             <div class="stat"><div class="label">Дохід усього</div><div class="value">${moneyFormat.format(s.revenueTotal || 0)} ₴</div><div class="sub">${s.successfulPayments} успішних платежів</div></div>
             <div class="stat"><div class="label">Дохід за 30 днів</div><div class="value">${moneyFormat.format(s.revenue30d || 0)} ₴</div></div>
+            <div class="stat"><div class="label">З автопродовженням</div><div class="value">${m.autoRenewUsers}</div><div class="sub">увімкнено і картку збережено</div></div>
+            <div class="stat"><div class="label">Автосписання за 30 днів</div><div class="value">${m.autoRenewChargesOk30d ?? 0} / ${m.autoRenewChargesFailed30d ?? 0}</div><div class="sub">успішних / невдалих</div></div>
         `;
         const recent = s.recent || [];
         const el = document.getElementById('recentPayments');

@@ -5,8 +5,9 @@ import com.majstr.backend.billing.MonobankSignatureVerifier;
 import com.majstr.backend.config.BillingProperties;
 import com.majstr.backend.dto.CheckoutResponse;
 import com.majstr.backend.dto.PaymentStatusResponse;
-import com.majstr.backend.email.EmailService;
+import com.majstr.backend.config.BackgroundErrors;
 import com.majstr.backend.entity.BillingPeriod;
+import com.majstr.backend.entity.CardSave;
 import com.majstr.backend.entity.Payment;
 import com.majstr.backend.entity.PaymentKind;
 import com.majstr.backend.entity.PaymentProvider;
@@ -20,6 +21,7 @@ import com.majstr.backend.exception.TrialNotAvailableException;
 import com.majstr.backend.repository.PaymentRepository;
 import com.majstr.backend.repository.ReferralRewardRepository;
 import com.majstr.backend.repository.UserRepository;
+import io.sentry.SentryLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -30,6 +32,7 @@ import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
@@ -65,6 +68,11 @@ public class BillingService {
 
     private static final int UAH = 980;
 
+    /** How long a paid checkout waits for monobank's card token before it counts as not saved. */
+    static final Duration CARD_SAVE_WINDOW = Duration.ofHours(24);
+    /** {@code paymentInfo.paymentMethod} of a payment made in the monobank app — it saves no card. */
+    private static final String PAID_IN_APP = "monobank";
+
     private final BillingProperties props;
     private final MonobankClient monobankClient;
     private final MonobankSignatureVerifier signatureVerifier;
@@ -72,7 +80,7 @@ public class BillingService {
     private final UserRepository userRepository;
     private final ReferralRewardRepository referralRewardRepository;
     private final ObjectMapper objectMapper;
-    private final EmailService emailService;
+    private final AutoRenewNotices notices;
     private final PlatformTransactionManager transactionManager;
 
     /**
@@ -107,8 +115,8 @@ public class BillingService {
             throw e;
         }
         attachInvoice(charge.paymentId(), invoice.invoiceId());
-        log.info("Created monobank invoice {} for user {} (payment {}, period {}, autoRenew={})",
-                invoice.invoiceId(), userId, charge.paymentId(), period, autoRenew);
+        log.info("Created monobank invoice {} for user {} (payment {}, period {}, saveCard={})",
+                invoice.invoiceId(), userId, charge.paymentId(), period, charge.walletId() != null);
         return new CheckoutResponse(invoice.pageUrl());
     }
 
@@ -128,6 +136,9 @@ public class BillingService {
         // sends only the period, never a price it could tamper with.
         BigDecimal price = props.priceFor(period);
         int days = props.daysFor(period);
+        // «Продовжувати автоматично» asks monobank to save the card — only where the merchant has
+        // tokenization at all; otherwise the box is not even shown, and a stale client's tick is a no-op.
+        boolean saveCard = autoRenew && props.tokenizationEnabled();
         Payment payment = paymentRepository.save(Payment.builder()
                 .userId(userId)
                 .provider(PaymentProvider.MONOBANK)
@@ -138,16 +149,15 @@ public class BillingService {
                 .days(days)
                 .period(period)
                 .kind(PaymentKind.CHECKOUT)
+                .cardSave(saveCard ? CardSave.PENDING : null)
                 .build());
 
-        // Opt-in tokenization: a fresh wallet id marks this checkout as "save the
-        // card"; the success webhook then fetches + stores the token (see onSuccess).
-        // Cleared when not opting in, so a plain checkout never triggers a fetch.
-        // renewPeriod is stored so auto-renew later recharges the SAME period.
-        String walletId = autoRenew ? UUID.randomUUID().toString() : null;
-        user.setWalletId(walletId);
-        if (autoRenew) {
-            user.setRenewPeriod(period);
+        // The opt-in lives on the PAYMENT (card_save), so a later checkout cannot overwrite it. The wallet
+        // id we send is monobank's canonical one when we already have it — it says to reuse that — else a
+        // fresh one; the token and the final wallet id come back in the webhook's walletData.
+        String walletId = null;
+        if (saveCard) {
+            walletId = user.getWalletId() != null ? user.getWalletId() : UUID.randomUUID().toString();
         }
 
         if (!props.isConfigured()) {
@@ -160,15 +170,13 @@ public class BillingService {
             // the whole auto-renew flow is testable without a merchant account.
             payment.setStatus(PaymentStatus.SUCCESS);
             payment.setPaidAt(Instant.now());
-            if (autoRenew) {
-                user.setCardToken("DEV-TOKEN-" + walletId);
-                user.setCardMask("424242****4242");
-                user.setAutoRenew(true);
+            if (saveCard) {
+                saveCard(user, payment, "DEV-TOKEN-" + walletId, "424242****4242", walletId);
             }
             extendPro(user, days);
             grantReferralReward(user, payment);
-            log.warn("[DEV] MONOBANK_TOKEN not set — simulated PRO purchase for {} (period={}, autoRenew={})",
-                    user.getEmail(), period, autoRenew);
+            log.warn("[DEV] MONOBANK_TOKEN not set — simulated PRO purchase for {} (period={}, saveCard={})",
+                    user.getEmail(), period, saveCard);
             return new PendingCharge(payment.getId(), price, days, walletId, null, true);
         }
         return new PendingCharge(payment.getId(), price, days, walletId, null);
@@ -346,8 +354,21 @@ public class BillingService {
 
     /** The charge's first transaction. Null when there is nothing to send to the gateway. */
     private PendingCharge prepareAutoRenew(UUID userId) {
-        User user = userRepository.findById(userId)
+        // The master's row is LOCKED for the rest of this transaction: two runs of the job (or a job and
+        // a «Вимкнути» tap) serialise here, and the second one sees what the first committed.
+        User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
+        if (!user.isAutoRenew() || user.getCardToken() == null || user.getPlanExpiresAt() == null) {
+            return null; // switched off (or the card dropped) after the job picked him
+        }
+        // One charge per cycle: nothing in flight or paid for THIS planExpiresAt. The unique index
+        // ux_payments_auto_renew_cycle is the backstop if anything ever skips this check.
+        Instant renewsUntil = user.getPlanExpiresAt();
+        boolean taken = paymentRepository.findAutoRenewForCycle(userId, renewsUntil).stream()
+                .anyMatch(p -> !isFailed(p.getStatus()));
+        if (taken) {
+            return null;
+        }
 
         // Recharge the SAME period the master bought (default MONTH for legacy
         // subscriptions tokenized before periods existed).
@@ -364,6 +385,7 @@ public class BillingService {
                 .days(days)
                 .period(period)
                 .kind(PaymentKind.AUTO_RENEW)
+                .renewsUntil(renewsUntil)
                 .build());
 
         if (!props.isConfigured()) {
@@ -375,7 +397,7 @@ public class BillingService {
             payment.setStatus(PaymentStatus.SUCCESS);
             payment.setPaidAt(Instant.now());
             extendPro(user, days);
-            emailService.sendRenewReceiptEmail(user, user.getPlanExpiresAt(), price);
+            notices.renewed(user, price);
             log.warn("[DEV] simulated auto-renew charge for {} (period {}, until {})",
                     user.getEmail(), period, user.getPlanExpiresAt());
             return null;
@@ -389,7 +411,7 @@ public class BillingService {
 
     private void settleAsFailed(UUID paymentId) {
         inTransaction(() -> {
-            paymentRepository.findById(paymentId).ifPresent(payment -> mark(payment, PaymentStatus.FAILURE));
+            paymentRepository.findById(paymentId).ifPresent(payment -> fail(payment, PaymentStatus.FAILURE));
             return null;
         });
     }
@@ -461,9 +483,9 @@ public class BillingService {
 
         switch (status) {
             case "success" -> onSuccess(payment, payload);
-            case "failure" -> mark(payment, PaymentStatus.FAILURE);
-            case "expired" -> mark(payment, PaymentStatus.EXPIRED);
-            case "reversed" -> mark(payment, PaymentStatus.REVERSED);
+            case "failure" -> fail(payment, PaymentStatus.FAILURE);
+            case "expired" -> fail(payment, PaymentStatus.EXPIRED);
+            case "reversed" -> fail(payment, PaymentStatus.REVERSED);
             case "processing", "hold" -> mark(payment, PaymentStatus.PROCESSING);
             default -> { /* created / unknown — leave PENDING */ }
         }
@@ -531,26 +553,14 @@ public class BillingService {
         extendPro(user, payment.getDays());
         grantReferralReward(user, payment);
 
-        // A tokenizing checkout just succeeded → fetch + store the saved card and
-        // turn auto-renew on. Only fires when this checkout opted in (walletId set,
-        // no token yet) — never for an auto-renew charge (token already present).
-        if (user.getWalletId() != null && user.getCardToken() == null) {
-            try {
-                MonobankClient.WalletCard card = monobankClient.firstWalletCard(user.getWalletId());
-                if (card != null) {
-                    user.setCardToken(card.cardToken());
-                    user.setCardMask(card.maskedPan());
-                    user.setAutoRenew(true);
-                    log.info("Auto-renew enabled for {} (card {})", user.getEmail(), card.maskedPan());
-                }
-            } catch (Exception e) {
-                // Non-fatal: the PRO grant stands; the master can retry enabling auto-renew.
-                log.error("Failed to fetch tokenized card for {}: {}", user.getEmail(), e.getMessage());
-            }
+        // This checkout asked to save the card: monobank hands the token over in the same status
+        // payload (walletData). No HTTP here — a token still being made is picked up by the reconcile.
+        if (payment.getCardSave() == CardSave.PENDING) {
+            applyWalletData(user, payment, payload);
         }
 
         if (payment.getKind() == PaymentKind.AUTO_RENEW) {
-            emailService.sendRenewReceiptEmail(user, user.getPlanExpiresAt(), payment.getAmount());
+            notices.renewed(user, payment.getAmount());
         }
         log.info("PRO granted to {} via invoice {} (until {}, kind {})",
                 user.getEmail(), payment.getInvoiceId(), user.getPlanExpiresAt(), payment.getKind());
@@ -604,6 +614,113 @@ public class BillingService {
 
     private void mark(Payment payment, PaymentStatus status) {
         payment.setStatus(status);
+    }
+
+    /**
+     * A payment that did not go through. For an auto-renew charge the master hears about it the FIRST
+     * time (we will try again) and the LAST time (we stopped) — once each: a repeated webhook for a row
+     * already failed changes nothing.
+     */
+    private void fail(Payment payment, PaymentStatus status) {
+        boolean news = !isFailed(payment.getStatus());
+        mark(payment, status);
+        if (news && payment.getKind() == PaymentKind.AUTO_RENEW) {
+            userRepository.findById(payment.getUserId()).ifPresent(user -> autoRenewFailed(user, payment));
+        }
+    }
+
+    private void autoRenewFailed(User user, Payment payment) {
+        Instant cycle = payment.getRenewsUntil() != null ? payment.getRenewsUntil() : user.getPlanExpiresAt();
+        long failures = payment.getRenewsUntil() == null ? 1
+                : paymentRepository.findAutoRenewForCycle(user.getId(), cycle).stream()
+                        .filter(p -> isFailed(p.getStatus())).count();
+        int retriesLeft = (int) Math.max(0, AutoRenewService.MAX_ATTEMPTS - failures);
+        if (failures == 1 || retriesLeft == 0) {
+            Instant accessUntil = cycle == null ? Instant.now() : cycle.plus(props.graceDays(), ChronoUnit.DAYS);
+            notices.chargeFailed(user, payment.getAmount(), accessUntil, retriesLeft);
+        }
+        log.warn("Auto-renew charge {} failed for user {} (failure {} of {})",
+                payment.getId(), user.getId(), failures, AutoRenewService.MAX_ATTEMPTS);
+    }
+
+    static boolean isFailed(PaymentStatus s) {
+        return s == PaymentStatus.FAILURE || s == PaymentStatus.EXPIRED || s == PaymentStatus.REVERSED;
+    }
+
+    /**
+     * Reads a status payload's {@code walletData}: {@code created} with a token saves the card and turns
+     * auto-renew on; {@code failed} closes it as FAILED and tells the master; nothing yet, or {@code new}
+     * (monobank is still making the token), leaves it PENDING for {@link #retryCardCapture}.
+     */
+    private void applyWalletData(User user, Payment payment, Map<String, Object> invoice) {
+        Map<?, ?> wallet = invoice.get("walletData") instanceof Map<?, ?> m ? m : null;
+        Map<?, ?> info = invoice.get("paymentInfo") instanceof Map<?, ?> m ? m : Map.of();
+        String status = wallet == null ? null : str(wallet.get("status"));
+        String token = wallet == null ? null : str(wallet.get("cardToken"));
+        if ("created".equals(status) && token != null && !token.isBlank()) {
+            saveCard(user, payment, token, str(info.get("maskedPan")), str(wallet.get("walletId")));
+            log.info("Auto-renew enabled for user {} (payment {})", user.getId(), payment.getId());
+        } else if ("failed".equals(status)) {
+            cardNotSaved(user, payment, "walletData.status=failed", false);
+        } else if (wallet == null && PAID_IN_APP.equals(str(info.get("paymentMethod")))) {
+            // monobank (2026-12-15): paying in the monobank app never tokenizes — a card, Apple Pay or
+            // Google Pay does. Expected, not an incident: tell the master why, no alarm.
+            cardNotSaved(user, payment, "paid in the monobank app", true);
+        }
+    }
+
+    private void saveCard(User user, Payment payment, String token, String mask, String walletId) {
+        user.setCardToken(token);
+        user.setCardMask(mask);
+        if (walletId != null && !walletId.isBlank()) {
+            user.setWalletId(walletId); // monobank's canonical id — sent again on the next checkout
+        }
+        user.setRenewPeriod(payment.getPeriod()); // auto-renew recharges the SAME period
+        user.setAutoRenew(true);
+        payment.setCardSave(CardSave.SAVED);
+    }
+
+    private void cardNotSaved(User user, Payment payment, String why, boolean paidInApp) {
+        payment.setCardSave(CardSave.FAILED);
+        notices.cardNotSaved(user, paidInApp);
+        if (paidInApp) {
+            log.info("Card not saved for payment {}: {}", payment.getId(), why);
+            return;
+        }
+        // Loud on purpose: this used to fail without a trace, and 4 masters ticked a box that did nothing.
+        BackgroundErrors.capture("auto-renew-card", new IllegalStateException(
+                "Card not saved for payment " + payment.getId() + ": " + why), SentryLevel.WARNING);
+    }
+
+    /**
+     * For {@code BillingReconcileJob}: a paid checkout that asked to save the card and has no token yet.
+     * Asks monobank where the invoice stands (outside any transaction), then applies its walletData under
+     * the master's lock; past {@link #CARD_SAVE_WINDOW} with still nothing, it is FAILED and he is told.
+     */
+    public void retryCardCapture(Payment payment) {
+        if (payment.getInvoiceId() == null) {
+            return;
+        }
+        Map<String, Object> invoice = monobankClient.invoiceStatus(payment.getInvoiceId());
+        if (invoice == null) {
+            return;
+        }
+        inTransaction(() -> {
+            Payment fresh = paymentRepository.findById(payment.getId()).orElse(null);
+            if (fresh == null || fresh.getCardSave() != CardSave.PENDING) {
+                return null; // the webhook got there first
+            }
+            User user = userRepository.findByIdForUpdate(fresh.getUserId()).orElse(null);
+            if (user == null) {
+                return null;
+            }
+            applyWalletData(user, fresh, invoice);
+            Instant since = fresh.getPaidAt() != null ? fresh.getPaidAt() : fresh.getCreatedAt();
+            if (fresh.getCardSave() == CardSave.PENDING && since.isBefore(Instant.now().minus(CARD_SAVE_WINDOW))) {
+                cardNotSaved(user, fresh, "no token from monobank within " + CARD_SAVE_WINDOW, false);
+            }
+            return null;
+        });
     }
 
     private Map<String, Object> parse(byte[] body) {

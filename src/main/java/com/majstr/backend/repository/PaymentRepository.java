@@ -2,6 +2,7 @@ package com.majstr.backend.repository;
 
 import com.majstr.backend.entity.Payment;
 import com.majstr.backend.entity.PaymentKind;
+import com.majstr.backend.entity.PaymentStatus;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -33,6 +35,25 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
             ORDER BY p.createdAt DESC
             """)
     List<Payment> findAutoRenewSince(@Param("userId") UUID userId, @Param("after") Instant after);
+
+    /** Every AUTO_RENEW attempt at ONE cycle (V243 {@code renews_until}), newest first — the job reads
+     *  these for «in flight?», «how many failed?» and «when was the last try?». */
+    @Query("""
+            SELECT p FROM Payment p
+            WHERE p.userId = :userId AND p.kind = com.majstr.backend.entity.PaymentKind.AUTO_RENEW
+              AND p.renewsUntil = :renewsUntil
+            ORDER BY p.createdAt DESC
+            """)
+    List<Payment> findAutoRenewForCycle(@Param("userId") UUID userId, @Param("renewsUntil") Instant renewsUntil);
+
+    /** Paid checkouts that asked to save the card and have no answer yet — the reconcile asks again. */
+    @Query("""
+            SELECT p FROM Payment p
+            WHERE p.status = com.majstr.backend.entity.PaymentStatus.SUCCESS
+              AND p.cardSave = com.majstr.backend.entity.CardSave.PENDING
+            ORDER BY p.createdAt ASC
+            """)
+    List<Payment> findCardSavePending(Pageable pageable);
 
     /** One-off objects (V214) this master paid for since {@code after} — the «PRO is cheaper» hint. */
     @Query("""
@@ -133,6 +154,15 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
             WHERE p.status = com.majstr.backend.entity.PaymentStatus.SUCCESS AND p.paidAt >= :after
             """)
     BigDecimal sumRevenueSince(@Param("after") Instant after);
+
+    /** Auto-renew charges since {@code after} that ended in {@code statuses} — the admin's 30-day tally. */
+    @Query("""
+            SELECT COUNT(p) FROM Payment p
+            WHERE p.kind = com.majstr.backend.entity.PaymentKind.AUTO_RENEW
+              AND p.status IN :statuses AND p.createdAt >= :after
+            """)
+    long countAutoRenewSince(@Param("statuses") Collection<PaymentStatus> statuses,
+                             @Param("after") Instant after);
 
     /** The last few, newest first — «хто саме заплатив», which no aggregate can answer. */
     @Query("""

@@ -342,17 +342,18 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             """)
     List<User> findAutoRenewReminderDue(@Param("now") Instant now, @Param("reminderCutoff") Instant reminderCutoff);
 
-    /** Auto-renew subscriptions due a charge: opted in, tokenized, expired but still
-     *  within grace (so a retry window remains before downgrade). */
+    /** Auto-renew subscriptions due a charge: opted in, tokenized, ending before {@code chargeBefore}
+     *  (the charge goes out a day AHEAD, so PRO never lapses) and not yet past grace. */
     @Query("""
             SELECT u FROM User u
             WHERE u.autoRenew = true AND u.cardToken IS NOT NULL AND u.planExpiresAt IS NOT NULL
-              AND u.planExpiresAt <= :now AND u.planExpiresAt > :graceStart
+              AND u.planExpiresAt <= :chargeBefore AND u.planExpiresAt > :graceStart
             """)
-    List<User> findAutoRenewChargeDue(@Param("now") Instant now, @Param("graceStart") Instant graceStart);
+    List<User> findAutoRenewChargeDue(@Param("chargeBefore") Instant chargeBefore,
+                                      @Param("graceStart") Instant graceStart);
 
-    /** How many masters have auto-renew on (MRR signal for the admin). */
-    @Query("SELECT COUNT(u) FROM User u WHERE u.autoRenew = true")
+    /** Masters who will actually be renewed: auto-renew on AND a saved card (the admin's count). */
+    @Query("SELECT COUNT(u) FROM User u WHERE u.autoRenew = true AND u.cardToken IS NOT NULL")
     long countAutoRenewUsers();
 
     /**

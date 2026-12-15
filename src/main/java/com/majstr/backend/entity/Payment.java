@@ -84,6 +84,15 @@ public class Payment {
     @Builder.Default
     private PaymentKind kind = PaymentKind.CHECKOUT;
 
+    /** A checkout that asked to save the card, and what came of it (V243); null = did not ask. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "card_save", length = 10)
+    private CardSave cardSave;
+
+    /** An AUTO_RENEW charge: the {@code planExpiresAt} it renews — one charge per cycle (V243). */
+    @Column(name = "renews_until")
+    private Instant renewsUntil;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

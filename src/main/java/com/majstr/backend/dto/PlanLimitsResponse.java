@@ -36,7 +36,10 @@ public record PlanLimitsResponse(
         BigDecimal objectPrice,
         long objectsBoughtLastMonth,
         PaidObjectLimits paidObject,
-        long estimatesCreated
+        long estimatesCreated,
+        // «Продовжувати автоматично» can work at all — monobank tokenization is on for the merchant
+        // (BILLING_TOKENIZATION_ENABLED). False: the PWA shows no auto-renew offer anywhere.
+        boolean autoRenewAvailable
 ) {
     /** Per-object caps on a one-off paid object; null = unlimited. */
     public record PaidObjectLimits(
@@ -46,7 +49,7 @@ public record PlanLimitsResponse(
     ) {}
 
     public static PlanLimitsResponse of(User user, int trialDays, BigDecimal objectPrice, long objectsBoughtLastMonth,
-                                        long estimatesCreated) {
+                                        long estimatesCreated, boolean autoRenewAvailable) {
         Plan plan = user.getPlan();
         return new PlanLimitsResponse(
                 plan,
@@ -63,7 +66,8 @@ public record PlanLimitsResponse(
                         nullIfUnlimited(PlanConfig.limit(Plan.PRO, Limit.MAX_ESTIMATES_PER_PROJECT)),
                         nullIfUnlimited(PlanConfig.limit(Plan.PRO, Limit.MAX_PHOTOS_PER_OBJECT)),
                         nullIfUnlimited(PlanConfig.limit(Plan.PRO, Limit.MAX_RECEIPT_PHOTOS_PER_OBJECT))),
-                estimatesCreated
+                estimatesCreated,
+                autoRenewAvailable
         );
     }
 

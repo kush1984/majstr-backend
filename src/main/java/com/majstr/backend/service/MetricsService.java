@@ -9,6 +9,7 @@ import com.majstr.backend.dto.SourceCount;
 import com.majstr.backend.dto.SubscriptionBreakdown;
 import com.majstr.backend.entity.EstimateStatus;
 import com.majstr.backend.entity.Payment;
+import com.majstr.backend.entity.PaymentStatus;
 import com.majstr.backend.entity.Plan;
 import com.majstr.backend.entity.Role;
 import com.majstr.backend.entity.UpgradeEventType;
@@ -127,6 +128,9 @@ public class MetricsService {
                         churned
                 ),
                 userRepository.countAutoRenewUsers(),
+                paymentRepository.countAutoRenewSince(List.of(PaymentStatus.SUCCESS), monthAgo),
+                paymentRepository.countAutoRenewSince(
+                        List.of(PaymentStatus.FAILURE, PaymentStatus.EXPIRED, PaymentStatus.REVERSED), monthAgo),
                 referralRewardRepository.countAllRewards()
         );
     }

@@ -64,6 +64,23 @@ public class BillingReconcileJob {
                 BackgroundErrors.capture("billing-reconcile", e);
             }
         }
+        captureCards();
+    }
+
+    /**
+     * Paid checkouts still waiting for monobank's card token (V243 card_save PENDING): ask again. The
+     * webhook usually carries it; this covers a token that was still being made then — and, after
+     * {@code BillingService.CARD_SAVE_WINDOW}, closes it as not saved and tells the master.
+     */
+    void captureCards() {
+        for (Payment payment : paymentRepository.findCardSavePending(PageRequest.of(0, BATCH_SIZE))) {
+            try {
+                billingService.retryCardCapture(payment);
+            } catch (RuntimeException e) {
+                log.error("Card capture for payment {} failed: {}", payment.getId(), e.getMessage());
+                BackgroundErrors.capture("auto-renew-card", e);
+            }
+        }
     }
 
     private void reportOnce(Payment payment, Instant now) {

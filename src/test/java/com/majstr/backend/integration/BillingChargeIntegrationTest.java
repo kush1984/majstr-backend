@@ -14,6 +14,7 @@ import com.majstr.backend.repository.UserRepository;
 import com.majstr.backend.service.AutoRenewService;
 import com.majstr.backend.service.BillingReconcileJob;
 import com.majstr.backend.service.BillingService;
+import com.majstr.backend.service.MasterNotifier;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -49,11 +50,17 @@ import static org.mockito.Mockito.verify;
  * every bug here lived in one: a row nobody else could read yet, a charge inside a transaction that
  * could still roll back and forget it.
  */
-@SpringBootTest(properties = "app.billing.monobank-token=test-token")
+// Same properties and mocks as AutoRenewIntegrationTest ON PURPOSE: one cached Spring context (one connection
+// pool) for both. A context of its own each pushed the shared Testcontainers Postgres past max_connections.
+@SpringBootTest(properties = {
+        "app.billing.monobank-token=test-token",
+        "app.billing.tokenization-enabled=true",
+        "app.billing.grace-days=5"})
 class BillingChargeIntegrationTest extends IntegrationTestBase {
 
     @MockitoBean MonobankClient monobankClient;
     @MockitoBean MonobankSignatureVerifier signatureVerifier;
+    @MockitoBean MasterNotifier masterNotifier;
 
     @Autowired BillingService billingService;
     @Autowired AutoRenewService autoRenewService;

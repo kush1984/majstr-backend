@@ -398,7 +398,12 @@ app:
     # PRO days awarded to a referrer when their invited master first pays.
     referral-reward-days: ${BILLING_REFERRAL_REWARD_DAYS:30}
     # Days after expiry before the daily job downgrades PRO → FREE (late-renew window).
-    grace-days: ${BILLING_GRACE_DAYS:3}
+    # 5 (owner, 2026-12-15): the auto-renew charge tries on day 0, 1 and 3, then waits for the downgrade.
+    grace-days: ${BILLING_GRACE_DAYS:5}
+    # monobank tokenization is OFF for a merchant until their support turns it on. While false the app
+    # offers no «Продовжувати автоматично» and a checkout never asks to save the card. Switch on with
+    # BILLING_TOKENIZATION_ENABLED=true on Railway once monobank confirms — no deploy needed.
+    tokenization-enabled: ${BILLING_TOKENIZATION_ENABLED:false}
     # Length of the self-serve one-time PRO trial (opt-in, no card required).
     # 30, not 15 (which itself replaced the original 5): the AI-calling flows (plan/sketch
     # recognition, project import) are temporarily hidden to cut AI spend (see

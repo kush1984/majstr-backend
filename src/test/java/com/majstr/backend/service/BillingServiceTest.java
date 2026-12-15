@@ -5,6 +5,7 @@ import com.majstr.backend.billing.MonobankSignatureVerifier;
 import com.majstr.backend.config.BillingProperties;
 import com.majstr.backend.dto.CheckoutResponse;
 import com.majstr.backend.entity.BillingPeriod;
+import com.majstr.backend.entity.CardSave;
 import com.majstr.backend.entity.Payment;
 import com.majstr.backend.entity.PaymentKind;
 import com.majstr.backend.entity.PaymentStatus;
@@ -33,6 +34,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -40,9 +42,11 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -57,7 +61,7 @@ class BillingServiceTest {
     @Mock PaymentRepository paymentRepository;
     @Mock UserRepository userRepository;
     @Mock ReferralRewardRepository referralRewardRepository;
-    @Mock com.majstr.backend.email.EmailService emailService;
+    @Mock AutoRenewNotices notices;
     @Mock PlatformTransactionManager transactionManager;
 
     private final ObjectMapper mapper = JsonMapper.builder().build();
@@ -69,12 +73,12 @@ class BillingServiceTest {
     private BillingProperties props(String token, boolean allowDevSim) {
         return new BillingProperties(token, "https://api.monobank.ua",
                 new BigDecimal("299"), 30, new BigDecimal("1494"), new BigDecimal("2748"), 3,
-                "http://ret", "http://hook", allowDevSim, 3, 30, 15, 3, new BigDecimal("149"));
+                "http://ret", "http://hook", allowDevSim, 3, 30, 15, 3, new BigDecimal("149"), true);
     }
 
     private BillingService service(BillingProperties props) {
         return new BillingService(props, monobankClient, signatureVerifier,
-                paymentRepository, userRepository, referralRewardRepository, mapper, emailService, transactionManager);
+                paymentRepository, userRepository, referralRewardRepository, mapper, notices, transactionManager);
     }
 
     private User freeUser(UUID id) {
@@ -182,7 +186,7 @@ class BillingServiceTest {
     @Test
     void chargeAutoRenew_theRowCommitsBeforeTheCardIsCharged() {
         UUID uid = UUID.randomUUID();
-        given(userRepository.findById(uid)).willReturn(Optional.of(renewable(uid)));
+        given(userRepository.findByIdForUpdate(uid)).willReturn(Optional.of(renewable(uid)));
         given(paymentRepository.save(any(Payment.class))).willAnswer(i -> withId(i.getArgument(0)));
         given(monobankClient.tokenPayment(anyString(), anyLong(), eq(980), anyString(), anyString()))
                 .willReturn("inv-renew");
@@ -200,7 +204,7 @@ class BillingServiceTest {
     void chargeAutoRenew_aTimeoutLeavesTheRowPendingSoNothingChargesAgain() {
         UUID uid = UUID.randomUUID();
         Payment[] saved = new Payment[1];
-        given(userRepository.findById(uid)).willReturn(Optional.of(renewable(uid)));
+        given(userRepository.findByIdForUpdate(uid)).willReturn(Optional.of(renewable(uid)));
         given(paymentRepository.save(any(Payment.class))).willAnswer(i -> saved[0] = withId(i.getArgument(0)));
         given(monobankClient.tokenPayment(anyString(), anyLong(), eq(980), anyString(), anyString()))
                 .willThrow(new ResourceAccessException("read timed out"));
@@ -217,7 +221,7 @@ class BillingServiceTest {
     void chargeAutoRenew_aServerErrorIsUnknownTooAndStaysPending() {
         UUID uid = UUID.randomUUID();
         Payment[] saved = new Payment[1];
-        given(userRepository.findById(uid)).willReturn(Optional.of(renewable(uid)));
+        given(userRepository.findByIdForUpdate(uid)).willReturn(Optional.of(renewable(uid)));
         given(paymentRepository.save(any(Payment.class))).willAnswer(i -> saved[0] = withId(i.getArgument(0)));
         given(monobankClient.tokenPayment(anyString(), anyLong(), eq(980), anyString(), anyString()))
                 .willThrow(HttpServerErrorException.create(HttpStatus.BAD_GATEWAY, "bad", HttpHeaders.EMPTY, new byte[0], null));
@@ -232,16 +236,21 @@ class BillingServiceTest {
     void chargeAutoRenew_aRefusalMovedNoMoneySoTheRowCloses() {
         UUID uid = UUID.randomUUID();
         Payment[] saved = new Payment[1];
-        given(userRepository.findById(uid)).willReturn(Optional.of(renewable(uid)));
+        given(userRepository.findByIdForUpdate(uid)).willReturn(Optional.of(renewable(uid)));
         given(paymentRepository.save(any(Payment.class))).willAnswer(i -> saved[0] = withId(i.getArgument(0)));
         given(paymentRepository.findById(any())).willAnswer(i -> Optional.of(saved[0]));
         given(monobankClient.tokenPayment(anyString(), anyLong(), eq(980), anyString(), anyString()))
                 .willThrow(HttpClientErrorException.create(HttpStatus.BAD_REQUEST, "no", HttpHeaders.EMPTY, new byte[0], null));
 
+        given(userRepository.findById(uid)).willReturn(Optional.of(renewable(uid)));
+        given(paymentRepository.findAutoRenewForCycle(eq(uid), any())).willAnswer(i -> saved[0] == null ? List.of() : List.of(saved[0]));
+
         assertThatThrownBy(() -> service(props("tok")).chargeAutoRenew(uid))
                 .isInstanceOf(HttpClientErrorException.class);
 
         assertThat(saved[0].getStatus()).isEqualTo(PaymentStatus.FAILURE);
+        // The first failure of the cycle is told — with two retries still to come.
+        verify(notices).chargeFailed(any(), eq(new BigDecimal("299")), any(), eq(2));
     }
 
     @Test
@@ -331,6 +340,8 @@ class BillingServiceTest {
         User user = verifiedFreeUser(id);
         user.setCardToken("card-token");
         user.setAutoRenew(true);
+        user.setPlan(Plan.PRO);
+        user.setPlanExpiresAt(Instant.now().plus(6, ChronoUnit.HOURS));
         return user;
     }
 
@@ -604,7 +615,7 @@ class BillingServiceTest {
         given(userRepository.findWithTradesById(uid)).willReturn(Optional.of(user));
         BillingProperties off = new BillingProperties("tok", "https://api.monobank.ua",
                 new BigDecimal("299"), 30, new BigDecimal("1494"), new BigDecimal("2748"), 3,
-                "http://ret", "http://hook", true, 3, 30, 0, 3, new BigDecimal("149"));
+                "http://ret", "http://hook", true, 3, 30, 0, 3, new BigDecimal("149"), true);
 
         assertThatThrownBy(() -> service(off).startTrial(uid))
                 .isInstanceOf(com.majstr.backend.exception.TrialNotAvailableException.class);
@@ -775,7 +786,7 @@ class BillingServiceTest {
         verify(userRepository).addObjectCredit(uid);
         assertThat(user.getPlan()).isEqualTo(Plan.FREE);
         assertThat(user.getPlanExpiresAt()).isNull();
-        verify(monobankClient, never()).firstWalletCard(any());
+        assertThat(payment.getCardSave()).isNull();
         verify(referralRewardRepository, never()).save(any());
     }
 
@@ -803,6 +814,155 @@ class BillingServiceTest {
                 .amount(new BigDecimal("299")).ccy(980)
                 .status(PaymentStatus.PENDING).plan(Plan.PRO).days(30)
                 .build();
+    }
+
+    // ---- auto-renew: the card comes from walletData (iteration-auto-renew-2) ----
+
+    private Payment cardSavingCheckout(UUID uid, String invoiceId) {
+        return Payment.builder()
+                .id(UUID.randomUUID()).userId(uid).invoiceId(invoiceId)
+                .amount(new BigDecimal("299")).ccy(980).status(PaymentStatus.PENDING)
+                .plan(Plan.PRO).days(30).period(BillingPeriod.MONTH).kind(PaymentKind.CHECKOUT)
+                .cardSave(CardSave.PENDING)
+                .build();
+    }
+
+    private void webhookFinds(Payment payment, User user) {
+        given(signatureVerifier.verify(any(), any(), any())).willReturn(true);
+        given(monobankClient.publicKey()).willReturn("pk");
+        given(paymentRepository.findByInvoiceId(payment.getInvoiceId())).willReturn(Optional.of(payment));
+        given(paymentRepository.claimForGrant(any(), any())).willReturn(1);
+        given(userRepository.findById(user.getId())).willReturn(Optional.of(user));
+    }
+
+    private static byte[] paidWithWallet(String invoiceId, String walletData) {
+        return ("{\"invoiceId\":\"" + invoiceId + "\",\"status\":\"success\",\"amount\":29900,\"ccy\":980,"
+                + "\"paymentInfo\":{\"maskedPan\":\"444403******1902\"},\"walletData\":" + walletData + "}")
+                .getBytes(StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void webhook_walletDataCreated_savesTheCardAndTurnsAutoRenewOn() {
+        UUID uid = UUID.randomUUID();
+        User user = verifiedFreeUser(uid);
+        Payment payment = cardSavingCheckout(uid, "inv-card");
+        webhookFinds(payment, user);
+
+        service(props("tok")).handleWebhook(paidWithWallet("inv-card",
+                "{\"cardToken\":\"tok-1\",\"walletId\":\"mono-wallet\",\"status\":\"created\"}"), "sig");
+
+        assertThat(user.getPlan()).isEqualTo(Plan.PRO);
+        assertThat(user.getCardToken()).isEqualTo("tok-1");
+        assertThat(user.getCardMask()).isEqualTo("444403******1902");
+        assertThat(user.getWalletId()).as("monobank's canonical id, not ours").isEqualTo("mono-wallet");
+        assertThat(user.getRenewPeriod()).isEqualTo(BillingPeriod.MONTH);
+        assertThat(user.isAutoRenew()).isTrue();
+        assertThat(payment.getCardSave()).isEqualTo(CardSave.SAVED);
+        verify(notices, never()).cardNotSaved(any(), anyBoolean());
+    }
+
+    @Test
+    void webhook_noWalletData_leavesItPendingForTheReconcile() {
+        UUID uid = UUID.randomUUID();
+        User user = verifiedFreeUser(uid);
+        Payment payment = cardSavingCheckout(uid, "inv-none");
+        webhookFinds(payment, user);
+
+        service(props("tok")).handleWebhook(body("inv-none", "success", 29900), "sig");
+
+        assertThat(user.getPlan()).isEqualTo(Plan.PRO); // the payment itself stands
+        assertThat(user.isAutoRenew()).isFalse();
+        assertThat(user.getCardToken()).isNull();
+        assertThat(payment.getCardSave()).isEqualTo(CardSave.PENDING);
+    }
+
+    @Test
+    void webhook_walletDataFailed_closesItAndTellsTheMaster() {
+        UUID uid = UUID.randomUUID();
+        User user = verifiedFreeUser(uid);
+        Payment payment = cardSavingCheckout(uid, "inv-fail");
+        webhookFinds(payment, user);
+
+        service(props("tok")).handleWebhook(paidWithWallet("inv-fail",
+                "{\"walletId\":\"w\",\"status\":\"failed\"}"), "sig");
+
+        assertThat(user.isAutoRenew()).isFalse();
+        assertThat(payment.getCardSave()).isEqualTo(CardSave.FAILED);
+        verify(notices).cardNotSaved(user, false);
+    }
+
+    @Test
+    void webhook_paidInTheMonobankApp_isToldWhyNoCardWasSaved() {
+        UUID uid = UUID.randomUUID();
+        User user = verifiedFreeUser(uid);
+        Payment payment = cardSavingCheckout(uid, "inv-app");
+        webhookFinds(payment, user);
+
+        // What prod returned: paid in the monobank app, no walletData — the app never saves a card.
+        service(props("tok")).handleWebhook(("{\"invoiceId\":\"inv-app\",\"status\":\"success\",\"amount\":29900,"
+                + "\"ccy\":980,\"paymentInfo\":{\"paymentMethod\":\"monobank\"}}").getBytes(StandardCharsets.UTF_8), "sig");
+
+        assertThat(user.getPlan()).isEqualTo(Plan.PRO);
+        assertThat(user.isAutoRenew()).isFalse();
+        assertThat(payment.getCardSave()).isEqualTo(CardSave.FAILED);
+        verify(notices).cardNotSaved(user, true);
+    }
+
+    @Test
+    void checkout_tokenizationOff_neverAsksToSaveTheCard() {
+        UUID uid = UUID.randomUUID();
+        User user = verifiedFreeUser(uid);
+        given(userRepository.findById(uid)).willReturn(Optional.of(user));
+        ArgumentCaptor<Payment> saved = ArgumentCaptor.forClass(Payment.class);
+        given(paymentRepository.save(saved.capture())).willAnswer(i -> withId(i.getArgument(0)));
+        given(monobankClient.createInvoice(anyLong(), eq(980), anyString(), anyString(), any(), anyString()))
+                .willReturn(new MonobankClient.InvoiceCreated("inv-off", "http://pay"));
+        BillingProperties off = new BillingProperties("tok", "https://api.monobank.ua",
+                new BigDecimal("299"), 30, new BigDecimal("1494"), new BigDecimal("2748"), 3,
+                "http://ret", "http://hook", false, 3, 30, 15, 3, new BigDecimal("149"), false);
+
+        service(off).checkout(uid, true, BillingPeriod.MONTH); // a stale client still ticks the box
+
+        verify(monobankClient).createInvoice(anyLong(), eq(980), anyString(), anyString(), isNull(), anyString());
+        assertThat(saved.getValue().getCardSave()).isNull();
+    }
+
+    @Test
+    void checkout_optIn_marksThePaymentAndReusesMonobanksWalletId() {
+        UUID uid = UUID.randomUUID();
+        User user = verifiedFreeUser(uid);
+        user.setWalletId("mono-wallet");
+        given(userRepository.findById(uid)).willReturn(Optional.of(user));
+        ArgumentCaptor<Payment> saved = ArgumentCaptor.forClass(Payment.class);
+        given(paymentRepository.save(saved.capture())).willAnswer(i -> withId(i.getArgument(0)));
+        given(monobankClient.createInvoice(anyLong(), eq(980), anyString(), anyString(), any(), anyString()))
+                .willReturn(new MonobankClient.InvoiceCreated("inv-on", "http://pay"));
+
+        service(props("tok")).checkout(uid, true, BillingPeriod.MONTH);
+
+        verify(monobankClient).createInvoice(anyLong(), eq(980), anyString(), anyString(), eq("mono-wallet"), anyString());
+        assertThat(saved.getValue().getCardSave()).isEqualTo(CardSave.PENDING);
+    }
+
+    @Test
+    void webhook_aRepeatedFailure_isToldOnce() {
+        UUID uid = UUID.randomUUID();
+        User user = renewable(uid);
+        Payment payment = Payment.builder()
+                .id(UUID.randomUUID()).userId(uid).invoiceId("inv-rf")
+                .amount(new BigDecimal("299")).ccy(980).status(PaymentStatus.PENDING)
+                .plan(Plan.PRO).days(30).kind(PaymentKind.AUTO_RENEW).renewsUntil(user.getPlanExpiresAt())
+                .build();
+        given(signatureVerifier.verify(any(), any(), any())).willReturn(true);
+        given(monobankClient.publicKey()).willReturn("pk");
+        given(paymentRepository.findByInvoiceId("inv-rf")).willReturn(Optional.of(payment));
+        given(userRepository.findById(uid)).willReturn(Optional.of(user));
+        given(paymentRepository.findAutoRenewForCycle(eq(uid), any())).willReturn(List.of(payment));
+
+        service(props("tok")).handleWebhook(body("inv-rf", "failure", 29900), "sig");
+        service(props("tok")).handleWebhook(body("inv-rf", "failure", 29900), "sig");
+
+        verify(notices).chargeFailed(eq(user), any(), any(), eq(2));
     }
 
     private static byte[] body(String invoiceId, String status, long amount) {

@@ -19,8 +19,11 @@ public record MetricsOverviewResponse(
         // What those paid plans are really made of — bought vs trial vs admin-granted.
         SubscriptionBreakdown subscriptions,
         ChurnSummary churn,
-        // Masters with subscription auto-renew on — an MRR/retention signal.
+        // Masters who will actually be renewed: auto-renew on AND a saved card — an MRR/retention signal.
         long autoRenewUsers,
+        // Auto-renew charges over the last 30 days: went through / failed (iteration-auto-renew-2).
+        long autoRenewChargesOk30d,
+        long autoRenewChargesFailed30d,
         // Total master→master referral rewards granted (viral-loop signal).
         long referralRewards
 ) {
