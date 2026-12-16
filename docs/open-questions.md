@@ -4501,6 +4501,16 @@ one-line summary — keep the item in the file as a record.
      and the static page disagree (that means formulas drifted).
   4. Static pages stay Ukrainian only; everything in the PWA through uk/en.
 
+### КЕП / Дія.Підпис для актів
+- **Status:** OPEN
+- **Since:** 2026-12-16 ([iteration-act-kep-hint.md](iteration-act-kep-hint.md))
+- **Context:** a master who works with companies asked for an act with legal force (КЕП). Diia offers the
+  Дія.Підпис integration free of charge, but it needs a contract with the Ministry of Digital Transformation and
+  both sides holding a КЕП.
+- **Decision (owner):** for now a hint on the master's act screen — download the PDF, sign it in Diia
+  (PostHog `act_kep_hint_click`). Come back to an integration if 5–10 masters ask for it, or the event shows the
+  demand.
+
 ### Remove the old landing (`LandingV1`) 30 days after LANDING_V2 shipped
 - **Status:** OPEN
 - **Since:** 2026-12-16 ([iteration-landing-v2.md](iteration-landing-v2.md))
