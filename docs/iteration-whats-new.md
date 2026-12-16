@@ -26,7 +26,9 @@
   the same query, a failed load never blocks it; the calculator's «Створити обʼєкт…?» waits the same way. Found
   on the 375 px look (2026-12-16): the two sheets stacked. Closing it any way counts as seen; «Подивитися» closes and goes.
 - **Profile → «Версія застосунку»** is now a button (sub-line «Що нового») opening the history of the last 10
-  releases with points.
+  releases with points. A point may read shorter there (`whatsNew.inHistory.<id>`, falling back to the sheet's
+  text): «…у Профілі, рядок «Версія застосунку»» is dropped in the history the master is already reading (owner,
+  2026-12-16; PWA 1.111.1, technical).
 - **The rule**, in both CLAUDE.md files: every version bump adds its entry; `releases.test.ts` fails the gate when
   package.json's version has none, when an entry has > 3 points, or a point lacks its uk or en text.
 
