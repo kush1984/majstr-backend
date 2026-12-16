@@ -1,11 +1,14 @@
 package com.majstr.backend.controller;
 
+import com.majstr.backend.dto.CalculatorObjectResponse;
 import com.majstr.backend.dto.ProjectRequest;
 import com.majstr.backend.dto.ProjectResponse;
 import com.majstr.backend.dto.ProjectStatusUpdateRequest;
+import com.majstr.backend.dto.PublicMaterialCalcRequest;
 import com.majstr.backend.dto.SampleProjectRequest;
 import com.majstr.backend.entity.ObjectStage;
 import com.majstr.backend.security.UserPrincipal;
+import com.majstr.backend.service.CalculatorObjectService;
 import com.majstr.backend.service.ProjectService;
 import com.majstr.backend.service.SampleProjectService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -40,6 +43,7 @@ public class ProjectController {
 
     private final ProjectService projectService;
     private final SampleProjectService sampleProjectService;
+    private final CalculatorObjectService calculatorObjectService;
 
     @Operation(summary = "Create a project",
             description = "Offline-authored creates may send a client-generated UUID in the "
@@ -51,6 +55,19 @@ public class ProjectController {
             @AuthenticationPrincipal UserPrincipal principal) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(projectService.create(req, principal.id(), entityId));
+    }
+
+    @Operation(summary = "Create an object from a public calculator's result",
+            description = "After sign-up from a calculator page: an object with an estimate of the master's own "
+                    + "catalog positions at the page's quantities, and the materials in its shopping list. "
+                    + "Takes a FREE slot like any object; X-Entity-Uuid makes it idempotent.")
+    @PostMapping("/from-calculator")
+    public ResponseEntity<CalculatorObjectResponse> createFromCalculator(
+            @Valid @RequestBody PublicMaterialCalcRequest req,
+            @RequestHeader(value = "X-Entity-Uuid", required = false) UUID entityId,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(calculatorObjectService.create(req, principal.id(), entityId));
     }
 
     @Operation(summary = "Create the training sample «Приклад: …»",

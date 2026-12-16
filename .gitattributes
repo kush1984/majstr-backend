@@ -9,3 +9,6 @@
 # Pinned to LF here, and both sides are normalised in the test too, because a working copy that
 # predates this line is still out there. The PWA carries the same pair of rules for its own copy.
 src/test/resources/contract/*.json text eol=lf
+
+# The sample PDFs are rendered from this copy and carry its hash — LF, like the PWA side.
+src/test/resources/sample-docs.json text eol=lf

@@ -24,6 +24,9 @@ title — read the twin before changing what a bullet guards); per-area narrativ
 - **Scope:** bug fix ≠ refactor; no shims for unshipped code. Never commit/push without the owner's OK.
 - **After every behaviour-changing push:** update the iteration doc, `C:\Work\SPEC.md`, `C:\Work\PROMPTS.md`,
   open-questions and the tester spec; run the `open-questions` skill before a new step.
+- **Every PWA version bump = a «Що нового» entry** (`majstr-pwa/src/features/whatsNew/releases.ts`): ≤ 3 points in
+  the master's words (uk + en); texts, button names, fixes are never points (`minor: true` = one grey line; only
+  small things = `technical: true`, no sheet); give the owner the same points as text.
 
 ## Not implemented (don't claim)
 
@@ -134,6 +137,7 @@ One line per invariant; the reasoning is in the twin in docs/architecture-index-
 - **«%» is a share OF something (V88)** — base `POSITION`/`TOTAL` (per-type: works vs materials), `MANUAL` retired; a `POSITION` base may be several lines, summed (V221 `percent_base_item_ids`); a catalog «%» position has NO figure and arrives empty (`POSITION`, no base, 0 %) — single AND batch add; **`line_total` is STORED** (server-authored, never from a request); only a `TOTAL` percent may be negative (V89).
 - **Mirrored formulas — change BOTH sides together** — `EstimateMath.recalculate` ↔ `useEstimate.recomputeLines` (percent pass), `MeasurementCalc` ↔ `measurementCalc.ts`, `Shapes` ↔ `shapes.ts` (incl. `poly`, 1 % closure), `CrewMarginCalculator` ↔ `crewMargin.ts`, `HryvniaInWords` ↔ `src/seo/hryvniaInWords.ts`.
 - **A request DTO is a CONTRACT with the other repo** — `RequestContractSnapshotTest` freezes every `*Request` into `contract/request-dtos.json` (`-Dcontract.update=true`); copy it to `majstr-pwa/src/api/contract/` — mirrored pair.
+- **A calculator page's result becomes his first object (iteration-public-pages)** — carried in the browser only (24 h) through sign-up; `CalculatorObjectService` writes through existing doors only (project create = FREE slot, catalog batch add, `saveParams`, the app's own calculate → shopping list); a position his catalog lacks goes to the description, never invented; `CalculatorObjectIntegrationTest` holds the list = the page. Sample PDFs are static files from the real generators (`SamplePdfsIntegrationTest -Dsamples.out`), hash-checked against the pages.
 - **The public calculator IS `MaterialCalculatorService` (seo-calculators)** — `POST /api/public/materials/calc` builds lines from a white list and calls the same `compute`; tile is a material per format; no SEO figure typed by hand (`npm run seo:check`).
 - **Estimate line order** — explicit reorder; `EstimatePdfService` mirrors the grouping (change both, or the PDF disagrees).
 - **One estimate from several templates, and only the POSITIONS he ticked** — `ApplyTemplatesRequest`; empty `itemIds` = whole bundle; pick order kept; subset applied before the name de-dup.

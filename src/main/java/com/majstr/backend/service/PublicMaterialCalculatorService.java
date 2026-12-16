@@ -113,14 +113,32 @@ public class PublicMaterialCalculatorService {
         }
     }
 
-    public PublicMaterialCalcResponse calculate(PublicMaterialCalcRequest req) {
+    /**
+     * What a calculation is made of — the library positions with their quantities, the per-position
+     * answers and the perimeter — for «Зробити кошторис для клієнта»: the object it creates after sign-up
+     * is these same lines, so the app's calculator over that estimate answers what this page answered.
+     */
+    public record CalcPlan(List<CalcLine> lines, Map<NormBasis, Map<UUID, BigDecimal>> perPosition,
+                           BigDecimal perimeter) {}
+
+    public CalcPlan plan(PublicMaterialCalcRequest req) {
+        Job job = job(req);
+        return new CalcPlan(job.lines(), job.perPosition(), job.perimeter());
+    }
+
+    private Job job(PublicMaterialCalcRequest req) {
         Inputs in = req.inputs();
-        Job job = switch (req.calculator()) {
+        return switch (req.calculator()) {
             case TILE -> Job.of(tile(in), null, TILE_MAIN_MATERIAL);
             case DRYWALL -> Job.of(drywall(in), in.perimeter(), null);
             case PLASTER -> plaster(in);
             case SCREED -> screed(in);
         };
+    }
+
+    public PublicMaterialCalcResponse calculate(PublicMaterialCalcRequest req) {
+        Inputs in = req.inputs();
+        Job job = job(req);
         BigDecimal joint = req.calculator() == PublicMaterialCalcRequest.PublicCalculator.TILE
                 ? in.jointMm() : null;
         BigDecimal box = req.calculator() == PublicMaterialCalcRequest.PublicCalculator.TILE

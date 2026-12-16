@@ -48,6 +48,7 @@ class ProjectControllerTest {
 
     @Mock private ProjectService projectService;
     @Mock private SampleProjectService sampleProjectService;
+    @Mock private com.majstr.backend.service.CalculatorObjectService calculatorObjectService;
     @InjectMocks private ProjectController controller;
 
     private MockMvc mockMvc;
@@ -79,6 +80,30 @@ class ProjectControllerTest {
         source.setDefaultEncoding("UTF-8");
         source.setFallbackToSystemLocale(false);
         return source;
+    }
+
+    @Test
+    void createFromCalculator_returns201_andPassesTheClientId() throws Exception {
+        UUID entity = UUID.randomUUID();
+        UUID projectId = UUID.randomUUID();
+        given(calculatorObjectService.create(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(userId),
+                org.mockito.ArgumentMatchers.eq(entity)))
+                .willReturn(new com.majstr.backend.dto.CalculatorObjectResponse(projectId, UUID.randomUUID(), List.of()));
+
+        mockMvc.perform(post("/api/projects/from-calculator")
+                        .header("X-Entity-Uuid", entity.toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"calculator\":\"DRYWALL\",\"inputs\":{\"area\":12,\"work\":\"CEILING\",\"perimeter\":14}}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.projectId").value(projectId.toString()));
+    }
+
+    @Test
+    void createFromCalculator_withoutArea_is400() throws Exception {
+        mockMvc.perform(post("/api/projects/from-calculator")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"calculator\":\"TILE\",\"inputs\":{}}"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

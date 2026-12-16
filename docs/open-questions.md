@@ -4470,6 +4470,37 @@ one-line summary — keep the item in the file as a record.
   catalog-batch routine). The audit also asks to put `NORMS-SUMMARY.md` and the trade-review reports
   somewhere the migrations' citations can be checked.
 
+### Public pages → sign-up: samples PDF, sticky CTA, calculator → object
+- **Status:** RESOLVED 2026-12-16 ([iteration-public-pages.md](iteration-public-pages.md)) — static sample PDFs by the
+  app's generators with a hash drift check, sticky button on all public pages, calculator → object after sign-up
+  (`POST /api/projects/from-calculator`, existing services only), «Надіслати розрахунок», in-app browser hint,
+  visit labels. Watch the admin «Відвідування» for a month before the next round.
+- **Since:** 2026-12-15 (owner; admin «Відвідування», 30 days)
+- **Context:** first visit → registrations: / 199→11 (median 12 s), /zrazok-akta 30→0 (CTA only at the bottom,
+  9 % read to the end), /zrazok-koshtorysu 5→1, /kalkulyator-plytky 17→1, /kalkulyator-gipsokartonu 6→0 (median
+  5 min 23 s, 8 calculations); 66 % phones. Screens of the current state (375 px) in
+  `C:\Work\prompts\public-pages-2026-12-15\`.
+- **Plan (approved):** (1) samples — «⬇ Завантажити зразок (PDF)» + «Скласти свій онлайн →» under the intro; a CTA
+  right after the act's table; PDF footer «Зроблено в Majstr.pro — складіть свій за 5 хвилин»; no sign-up or
+  email. (2) A sticky bottom button on the landing, 5 calculators, 2 samples — phones ≤ 640 px, after the first
+  scroll, safe-area, never covering content (the sample estimate already has one — extend that pattern). (3) The
+  calculator's «Зробити кошторис для клієнта» carries the calculation through sign-up (Google too) into the first
+  object; «Надіслати розрахунок» (Web Share, else copy) — a link that reopens the result, no personal data.
+  (4) In-app browsers: `isInAppBrowser` already hides Google — add «Відкрийте в Chrome/Safari» above where it
+  would be. (5) Visit CLICK labels: `pdf`, `cta:top`, `sticky`, `calc:share`, `calc:carry`; attribution untouched.
+- **Owner's answers (2026-12-15):**
+  1. PDF by the REAL generator, but as STATIC files — a script renders both from the pages' data; a drift check
+     (like `seo:check`) fails when page and PDF disagree; no public render endpoint (anonymous HeavyWork); not in
+     the sitemap.
+  2. «Чим займаєтесь?» pre-ticks the calculator's trade (changeable), the object is created right after that step.
+     The calculation lives in the browser 24 h, is erased once used, survives the Google redirect. A master who
+     ALREADY has an account and just signed in is ASKED «Створити об'єкт з цього розрахунку?». The sample and the
+     FREE cap work as always — a calculator object takes a slot (`reserveProjectSlot`).
+  3. Materials go to the object's shopping list through the app's OWN road (the material calculator over the
+     estimate's works → the list), not a separate write — the app is the truth; a test for the case where the app
+     and the static page disagree (that means formulas drifted).
+  4. Static pages stay Ukrainian only; everything in the PWA through uk/en.
+
 ### Public putty calculator (`/kalkulyator-shpaklivky`) — after the meetup
 - **Status:** OPEN
 - **Since:** 2026-10-25, stage 3 of the calculators iteration

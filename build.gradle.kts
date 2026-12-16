@@ -137,6 +137,8 @@ tasks.withType<Test> {
     // `-Dcontract.update=true` (RequestContractSnapshotTest, the PWA request contract)
     // would silently do nothing without this hand-off.
     systemProperty("contract.update", providers.systemProperty("contract.update").getOrElse("false"))
+    // `-Dsamples.out=<dir>` (SamplePdfsIntegrationTest) writes the two sample PDFs for majstr.pro there.
+    systemProperty("samples.out", providers.systemProperty("samples.out").getOrElse(""))
 }
 
 tasks.withType<JavaCompile> {
