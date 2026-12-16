@@ -5,6 +5,7 @@ import com.majstr.backend.dto.AppReviewAdminView;
 import com.majstr.backend.dto.AppReviewPrompt;
 import com.majstr.backend.dto.AppReviewRequest;
 import com.majstr.backend.dto.PublicAppReview;
+import com.majstr.backend.dto.PublicAppReviewSummary;
 import com.majstr.backend.entity.AppReview;
 import com.majstr.backend.entity.AppReviewSource;
 import com.majstr.backend.entity.AppReviewStatus;
@@ -16,12 +17,15 @@ import com.majstr.backend.exception.ResourceNotFoundException;
 import com.majstr.backend.repository.AppReviewRepository;
 import com.majstr.backend.repository.EstimateRepository;
 import com.majstr.backend.repository.OwnerCount;
+import com.majstr.backend.repository.RatingStats;
 import com.majstr.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -139,6 +143,15 @@ public class AppReviewService {
                     signed.getOrDefault(u.getId(), 0L),
                     r.getPublishedAt());
         }).toList();
+    }
+
+    /** Count and average of every PUBLISHED rating, one decimal — the landing's line over the cards. */
+    @Transactional(readOnly = true)
+    public PublicAppReviewSummary publishedSummary() {
+        RatingStats stats = reviewRepository.statsByStatus(AppReviewStatus.PUBLISHED);
+        BigDecimal average = stats.getCnt() == 0 || stats.getAvg() == null ? null
+                : BigDecimal.valueOf(stats.getAvg()).setScale(1, RoundingMode.HALF_UP);
+        return new PublicAppReviewSummary(stats.getCnt(), average);
     }
 
     /** «Олена Коваль» → «Олена К.»; a single word stays as it is; none → «Майстер». */

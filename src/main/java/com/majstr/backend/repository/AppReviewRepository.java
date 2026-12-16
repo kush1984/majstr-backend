@@ -31,6 +31,9 @@ public interface AppReviewRepository extends JpaRepository<AppReview, UUID> {
 
     long countByStatus(AppReviewStatus status);
 
+    @Query("SELECT COUNT(r) AS cnt, AVG(r.rating) AS avg FROM AppReview r WHERE r.status = :status")
+    RatingStats statsByStatus(@Param("status") AppReviewStatus status);
+
     /** Has he had a success yet — an estimate that left the app or came back signed? */
     @Query("""
             SELECT COUNT(e) > 0 FROM Estimate e

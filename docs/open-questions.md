@@ -4501,6 +4501,15 @@ one-line summary — keep the item in the file as a record.
      and the static page disagree (that means formulas drifted).
   4. Static pages stay Ukrainian only; everything in the PWA through uk/en.
 
+### Remove the old landing (`LandingV1`) 30 days after LANDING_V2 shipped
+- **Status:** OPEN
+- **Since:** 2026-12-16 ([iteration-landing-v2.md](iteration-landing-v2.md))
+- **Context:** the new landing ships behind `LANDING_V2` (on); the previous one stays in `LandingPage.tsx` so one line
+  brings it back. Thirty days after the release: read admin «Відвідування» against the baseline in the iteration
+  doc (median 12 s, 34 % past half, hero:register 19/199, registrations 11/199); if v2 stays, delete `LandingV1`,
+  its sections, the `landing.*` keys only it reads (heroLine*, feat*, step*, control*, …), the flag, and the old
+  `shot-*.webp` it alone shows.
+
 ### Public putty calculator (`/kalkulyator-shpaklivky`) — after the meetup
 - **Status:** OPEN
 - **Since:** 2026-10-25, stage 3 of the calculators iteration

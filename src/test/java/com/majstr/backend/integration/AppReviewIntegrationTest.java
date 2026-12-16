@@ -131,6 +131,27 @@ class AppReviewIntegrationTest extends IntegrationTestBase {
         assertThat(service.published().stream().filter(p -> "Кошторис за 10 хвилин".equals(p.text()))).isEmpty();
     }
 
+    /** The landing's «★ 4,8 з 5»: published ratings only — a NEW, a HIDDEN or an unconsented one never counts. */
+    @Test
+    void theSummaryCountsOnlyPublishedRatings() {
+        joinedDaysAgo(65);
+        long before = service.publishedSummary().count();
+        service.submit(userId, new AppReviewRequest(5, "Опубліковано", null, true));
+        service.submit(userId, new AppReviewRequest(4, "Теж опубліковано", null, true));
+        service.submit(userId, new AppReviewRequest(5, "Нове", null, true));
+        service.submit(userId, new AppReviewRequest(2, null, null, false));
+        for (String text : new String[] {"Опубліковано", "Теж опубліковано"}) {
+            UUID id = jdbc.queryForObject("SELECT id FROM app_review WHERE user_id = ? AND text = ?", UUID.class,
+                    userId, text);
+            service.setStatus(id, AppReviewStatus.PUBLISHED);
+        }
+
+        assertThat(service.publishedSummary().count()).isEqualTo(before + 2);
+        if (before == 0) {
+            assertThat(service.publishedSummary().average()).isEqualByComparingTo("4.5");
+        }
+    }
+
     @Test
     void theDatabaseRefusesAPublishedReviewWithoutConsent() {
         assertThatThrownBy(() -> jdbc.update("""

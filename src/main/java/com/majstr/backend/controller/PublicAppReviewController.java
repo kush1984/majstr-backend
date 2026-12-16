@@ -1,6 +1,7 @@
 package com.majstr.backend.controller;
 
 import com.majstr.backend.dto.PublicAppReview;
+import com.majstr.backend.dto.PublicAppReviewSummary;
 import com.majstr.backend.service.AppReviewService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -30,5 +31,14 @@ public class PublicAppReviewController {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.maxAge(Duration.ofMinutes(5)).cachePublic())
                 .body(appReviewService.published());
+    }
+
+    @Operation(summary = "How many published ratings and their average",
+            description = "Over EVERY published rating, not only the cards the list returns; average null at zero.")
+    @GetMapping("/summary")
+    public ResponseEntity<PublicAppReviewSummary> summary() {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.maxAge(Duration.ofMinutes(5)).cachePublic())
+                .body(appReviewService.publishedSummary());
     }
 }

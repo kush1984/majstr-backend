@@ -308,7 +308,7 @@
                 <p class="hint">
                     Низькі оцінки — що поправити; напишіть майстрові, він це цінує. «Опублікувати» можна лише
                     відгук 4–5 зірок, на який майстер дав згоду: він з'явиться на majstr.pro з іменем (Олена К.),
-                    напрямом і цифрами з його акаунта.
+                    зірками й тим, скільки місяців він у Majstr (без напрямів і цифр).
                 </p>
                 <section class="card">
                     <div id="reviewsBox"><p class="muted">Завантаження…</p></div>
@@ -807,10 +807,13 @@
         const box = document.getElementById('reviewsBox');
         if (!box) return;
         if (rows.length === 0) { box.innerHTML = '<p class="muted">Ще ніхто не оцінив.</p>'; return; }
-        const avg = rows.reduce((s, r) => s + r.rating, 0) / rows.length;
+        // Two averages, never one: every rating (what to fix) and only what majstr.pro shows (PUBLISHED —
+        // always with consent), which is the figure the landing prints over the cards.
+        const avgOf = list => list.length ? (list.reduce((s, r) => s + r.rating, 0) / list.length).toFixed(1) : '—';
+        const published = rows.filter(r => r.status === 'PUBLISHED');
         const fmt = iso => iso ? dateFormat.format(new Date(iso)) : '—';
         const stars = n => '★'.repeat(n) + '<span class="muted">' + '★'.repeat(5 - n) + '</span>';
-        box.innerHTML = `<p class="muted" style="margin:0 0 8px">Середня оцінка: <b>${avg.toFixed(1)}</b> з ${rows.length} · нових: <b>${unread}</b></p>
+        box.innerHTML = `<p class="muted" style="margin:0 0 8px">Середня всіх відгуків: <b>${avgOf(rows)}</b> (${rows.length}) · На сайті (опубліковані): <b>${avgOf(published)}</b> (${published.length}) · нових: <b>${unread}</b></p>
             <table><thead><tr><th>Оцінка</th><th>Відгук · від кого</th><th>Коли</th><th>Статус</th><th></th></tr></thead><tbody>`
             + rows.map(r => {
                 const actions = [];
