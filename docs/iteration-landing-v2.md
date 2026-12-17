@@ -55,6 +55,40 @@ the owner first.
 - The sticky phone button from iteration-public-pages, not duplicated.
 - llms.txt: signed-estimate wording, sketch recognition PRO, PRO prices incl. both periods.
 
+## «Ліга майстрів» (2026-12-17, PWA 1.112.2)
+
+- Right after the reviews: «НАШ ПАРТНЕР» / «Majstr — партнер Ліги майстрів України» / «Ліга об'єднує майстрів по
+  всій Україні…» — variant A, chosen by the League's founder (the prompt carried another; the owner swapped it) /
+  «Дізнатися про Лігу» (outlined, ↗, `https://ligamaistriv.com.ua/`, new tab,
+  `rel="noopener noreferrer"`, `data-track="liga:site"`) and «Відкриється сайт Ліги в новій вкладці» under it.
+- The logo is the owner's `public/landing/liga-logo.png` (897 × 896, transparent) untouched, only scaled
+  (96 px phone / 128 px wide), lazy; alt «Ліга майстрів України».
+- Footer: «Ліга майстрів України» → the same site (both landings — the footer is shared). index.html's static copy
+  says the same. No /liga page, no promo codes, no perks.
+
+## Design pass (2026-12-17, owner: «як робив першокласник»; a separate design review agent)
+
+- The Liga block: a white bordered card — logo, words, the button on the right on a wide screen — after the
+  reviews (owner's screenshot; tried under the hero and as a slim band, he chose this). The «Відкриється сайт Ліги в новій вкладці» line went.
+- Footer in groups: Majstr + support + YouTube / Instagram / Telegram · «Калькулятори» · «Зразки документів» ·
+  «Партнери»; © and «Політика конфіденційності» on their own bottom line; headings in sentence case.
+- «Як це працює» phones narrower on a phone (52 %, ≤ 190 px); «Що ще вміє» gets its top space after the paper
+  band; PRO periods each whole on a line (13 px); the three price buttons on one line; FAQ one bordered list,
+  left-aligned with the other headings; trades as chips.
+- Left as the owner fixed them (the review suggested otherwise): the pill above the H1, the hand-drawn «Кошторис
+  за 5 хвилин» on the hero photo, the CTA under the steps, the centred note under the hero buttons, the video.
+
+## After the review, owner's decisions (2026-12-17)
+
+- Kept: the badge over the H1 (what the product is; search words beside the H1). Removed on the new landing: the
+  hand-drawn «Кошторис за 5 хвилин» over the hero photo (it repeated the H1; `HeroAccent` and its key stay for the
+  old landing), the button under the steps (`how:register` gone — hero, the free price card, the final offer and the
+  sticky bar remain), the «Для кого» photos (`Audience photos={false}`; files kept).
+- The video posters stay: no frame of either loop has a screen filled to the bottom (every scene is half empty).
+- Step 3 re-shot: the client's page cut to four lines (`asShortPortal`, totals recomputed) so the frame runs from
+  a section heading to «Разом по розділу» and «Підписати». The page's overall «Разом» is in its summary at the top,
+  not between the table and the button.
+
 ## Not changed / confirmed
 
 - «Для кого» as it was. The hero photo and its hand-drawn «Кошторис за 5 хвилин» as they were (the H1 now says

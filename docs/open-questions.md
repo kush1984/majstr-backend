@@ -4511,6 +4511,23 @@ one-line summary — keep the item in the file as a record.
   (PostHog `act_kep_hint_click`). Come back to an integration if 5–10 masters ask for it, or the event shows the
   demand.
 
+### The client portal's table is too narrow on a phone (backend `static/portal/index.html`)
+- **Status:** OPEN
+- **Since:** 2026-12-17 (found re-shooting the landing's step 3; screen `C:\Work\prompts\landing-review-2026-12-17\portal-375-table.png`)
+- **Context:** at 375–390 px the five columns (Назва · Од. · К-сть · Ціна · Сума) leave the name ~90 px: a work name
+  wraps to 3–5 lines and words break mid-word («Ґрунтуванн / я», «гідроізоляці / ї», «Установка змішувача
+  окремостоячого»). The client reads every line before signing — this is the page the signature hangs on.
+- **Notes / options:** on narrow screens a two-line row (name full width; «21 м² × 250,00 = 5 250,00» under it, as the
+  app's own estimate list does), or drop «Ціна» into the second line; `hyphens: auto` with `lang="uk"` at the very
+  least. The act portal (`?a=`) and the PDF share the column set — check them together. Not fixed now (owner).
+
+### Real masters' photos on the landing (with their consent)
+- **Status:** OPEN
+- **Since:** 2026-12-17 (design review: the «Для кого» stock photos read as a template)
+- **Context:** the new landing's «Для кого» cards lost their photos (`Audience photos={false}`); the files
+  (`card-master`, `card-brigadir`, `card-client`) stay for the old landing. Real masters at work — with written consent
+  to show them — would bring photos back honestly.
+
 ### Remove the old landing (`LandingV1`) 30 days after LANDING_V2 shipped
 - **Status:** OPEN
 - **Since:** 2026-12-16 ([iteration-landing-v2.md](iteration-landing-v2.md))
