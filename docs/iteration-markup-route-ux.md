@@ -33,3 +33,9 @@
 `markupRouteUx.test.ts` — mm parse/format/persist; finish at the crosshair (added, not doubled, one
 corner + crosshair, no crosshair); «↶» down to no route; the reference's scale, a route past its edge,
 no scale from a reference without sizes.
+
+## Follow-up: the nearest socket (2026-12-18, PWA 1.113.1, b7c6ec9)
+
+A cable end snaps to the NEAREST point within a finger (`markupAim.aim`), not the last one placed: with two
+sockets side by side the route dropped onto the newer one and ran aslant past the socket under the finger
+(owner). `markupAim.test.ts` holds it.
