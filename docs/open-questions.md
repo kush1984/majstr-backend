@@ -884,6 +884,8 @@ one-line summary — keep the item in the file as a record.
   ЗГОДА B client-data, portal note C) were written in-house, not vetted by a lawyer.
   Ukraine's draft data-protection law №8153 will tighten consent requirements (explicit
   checkbox — which we now have).
+- **Update (2026-12-18):** the public offer (`/oferta`, iteration-public-offer) joins it — same in-house draft,
+  same review; check above all §7 refunds and §10 the liability cap against the consumer-protection law.
 - **Notes / options:** Have a lawyer review the policy and consent wording before it
   carries real legal weight / before public launch. When №8153 takes effect, re-check
   the consent mechanics against it. The structure (explicit checkbox + stamps
@@ -1150,7 +1152,8 @@ one-line summary — keep the item in the file as a record.
   job now re-checks everything under a row lock, so a reminder bug cannot reach a charge).
 
 ### monobank card tokenization — switched on, live 48 h after 2026-12-15
-- **Status:** IN_PROGRESS — monobank enabled it for our terminal on 2026-12-15 18:18, «запрацює через 48 годин»
+- **Status:** RESOLVED 2026-12-17 — `BILLING_TOKENIZATION_ENABLED=true` on Railway; the owner's card payment
+  (22:38) came back `card_save = PENDING`, the reconcile at 23:20 made it `SAVED` and turned auto-renew on.
 - **Since:** 2026-12-15 ([iteration-auto-renew-2.md](iteration-auto-renew-2.md))
 - **Context:** 4 of 7 payers ticked «Продовжувати автоматично», 0 cards saved: a prod invoice came back with
   no `walletData` at all — tokenization is off for a merchant by default. monobank's answer: it is on now;
@@ -1164,7 +1167,9 @@ one-line summary — keep the item in the file as a record.
   in the monobank cabinet if wanted. The API has no field to hide the app button on the payment page.
 
 ### Auto-renew: recurring-charge clause in the public offer
-- **Status:** OPEN
+- **Status:** RESOLVED 2026-12-18 — `majstr.pro/oferta` ([iteration-public-offer.md](iteration-public-offer.md)):
+  §6 the recurring charge (sum, cadence, a day ahead, retries, T-3 notice, one-tap off), §7 refunds; linked under
+  the pay button, at registration and in the footer. A draft — the lawyer review is the privacy-policy item.
 - **Since:** Auto-renew iteration (2026-07-05)
 - **Context:** There is no public offer / terms document yet (privacy policy exists). Once
   real recurring charges run against saved cards, the offer must state the recurring nature

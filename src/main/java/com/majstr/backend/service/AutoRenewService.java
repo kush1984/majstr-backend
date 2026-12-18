@@ -43,6 +43,8 @@ import java.util.List;
 @RequiredArgsConstructor
 public class AutoRenewService {
 
+    // The three timings below are printed in the PWA's public offer (src/features/legal/OfferPage.tsx, §6) —
+    // change the page with them.
     /** Attempts per cycle: the first and two retries (owner, 2026-12-15). */
     static final int MAX_ATTEMPTS = 3;
     /** Wait after the 1st failed attempt, after the 2nd: day 0 → day 1 → day 3. */

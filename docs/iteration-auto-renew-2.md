@@ -1,7 +1,9 @@
 # Auto-renew that actually renews (V243, PWA 1.110.0)
 
-- **Status:** ✅ code + tests green locally; NOT pushed (owner's OK pending). Switched on by
-  `BILLING_TOKENIZATION_ENABLED=true` on Railway once monobank turns tokenization on for the merchant.
+- **Status:** ✅ shipped 2026-12-15 (f510c01, a6c3286). **Live on prod since 2026-12-17:**
+  `BILLING_TOKENIZATION_ENABLED=true` on Railway; the owner's own 299 ₴ card payment (22:38) came back
+  `card_save = PENDING` (the webhook carried no token yet), the hourly reconcile at 23:20 turned it `SAVED` and
+  auto-renew on — the 24-hour PENDING path works as designed.
 - **Migration:** `V243__auto_renew_card_save_and_cycle.sql`.
 - **Builds on:** [iteration-auto-renew.md](iteration-auto-renew.md) (V40), [iteration-annual-tariff.md](iteration-annual-tariff.md).
 
@@ -95,7 +97,8 @@ with zero risk of a double charge.
   stay false — otherwise the box is back and saves nothing (now loudly: FAILED + Sentry + a notice).
 - After enabling (live from ~2026-12-17 18:30): monobank's check — an invoice with `saveCardData` answers
   `invoiceId` + `pageUrl`; then `BILLING_TOKENIZATION_ENABLED=true`, ONE real 299 ₴ payment **by card** with the
-  box, `payments.card_save = 'SAVED'`; refund it in the monobank cabinet if wanted.
+  box, `payments.card_save = 'SAVED'`; refund it in the monobank cabinet if wanted. **Done 2026-12-17:** the
+  first token arrived through the reconcile, not the webhook — expect PENDING for up to an hour, not an error.
 - Prod may set `BILLING_GRACE_DAYS` explicitly — check Railway; the code default is 5 now.
 - **A new `@SpringBootTest` configuration is a new connection pool.** `AutoRenewIntegrationTest` first had
   properties/mocks of its own; the extra cached context pushed the shared Testcontainers Postgres past
