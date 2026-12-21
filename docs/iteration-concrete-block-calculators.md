@@ -1,6 +1,6 @@
 # «Калькулятор бетону» and «Калькулятор газоблоку» (public pages, PWA 1.114.0)
 
-- **Status:** ✅ code + tests, not pushed (owner's OK pending).
+- **Status:** ✅ pushed 2026-12-21 — backend `1333e03`, PWA `303c848`.
 - **Migration:** none. **Backend:** `PublicMaterialCalculatorService` (+ `CONCRETE`, `GAS_BLOCK`),
   `PublicMaterialCalcRequest` (`concrete`, `masonry`; `area` no longer `@NotNull` — required per calculator in the
   service), `PublicMaterialCalcResponse.geometry`, `CalculatorObjectService` (names, SECTION carried).

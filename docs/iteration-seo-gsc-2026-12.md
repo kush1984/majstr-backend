@@ -1,6 +1,6 @@
 # SEO fixes from Google Search Console, 3 months (PWA 1.114.0, PWA-only)
 
-- **Status:** ⏳ points 1 and 3 in code, not pushed; point 2 (/zrazok-akta) waits for the owner's answer on
+- **Status:** ⏳ points 1 and 3 pushed 2026-12-21 (PWA `303c848`); point 2 (/zrazok-akta) waits for the owner's answer on
   «бланк».
 - **Migration:** none. **Backend:** none.
 

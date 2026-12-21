@@ -1,6 +1,6 @@
 # From a PRO button to a payment: the diagnosis, and «Впирались у ліміт — напиши їм» (admin)
 
-- **Status:** ✅ part 2 (admin block) code + tests, not pushed (owner's OK pending). Part 1 — diagnosis
+- **Status:** ✅ part 2 (admin block) pushed 2026-12-21, backend `1333e03`. Part 1 — diagnosis
   only; no change to the master's path until the owner says which of the proposals below to build.
 - **Migration:** none. **PWA:** none (the admin is `static/admin/index.html` in this repo).
 
