@@ -3,10 +3,14 @@ package com.majstr.backend.service;
 import com.majstr.backend.dto.CalculatedMaterialLine;
 import com.majstr.backend.dto.MissingParameter;
 import com.majstr.backend.dto.PublicMaterialCalcRequest;
+import com.majstr.backend.dto.PublicMaterialCalcRequest.Concrete;
+import com.majstr.backend.dto.PublicMaterialCalcRequest.ConcreteMix;
 import com.majstr.backend.dto.PublicMaterialCalcRequest.DrywallWork;
 import com.majstr.backend.dto.PublicMaterialCalcRequest.Inputs;
+import com.majstr.backend.dto.PublicMaterialCalcRequest.Masonry;
 import com.majstr.backend.dto.PublicMaterialCalcRequest.PlasterKind;
 import com.majstr.backend.dto.PublicMaterialCalcRequest.PlasterMethod;
+import com.majstr.backend.dto.PublicMaterialCalcRequest.PostSection;
 import com.majstr.backend.dto.PublicMaterialCalcRequest.ScreedKind;
 import com.majstr.backend.dto.PublicMaterialCalcRequest.TileFormat;
 import com.majstr.backend.dto.PublicMaterialCalcRequest.TileLayout;
@@ -15,6 +19,7 @@ import com.majstr.backend.entity.NormBasis;
 import com.majstr.backend.entity.Trade;
 import com.majstr.backend.entity.Unit;
 import com.majstr.backend.exception.PublicCalcValidationException;
+import com.majstr.backend.repository.MaterialRepository;
 import com.majstr.backend.service.MaterialCalculatorService.CalcLine;
 import com.majstr.backend.service.MaterialCalculatorService.Computed;
 import com.majstr.backend.service.MaterialCalculatorService.CourseLayout;
@@ -23,15 +28,19 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 /**
- * The public calculators on the site — «Плитка», «Гіпсокартон», «Штукатурка» and «Стяжка» — as a
+ * The public calculators on the site — «Плитка», «Гіпсокартон», «Штукатурка», «Стяжка», «Бетон» and
+ * «Газоблок» — as a
  * WHITE LIST of library positions run through {@link MaterialCalculatorService#calculateLines}, the
  * estimate screen's own arithmetic.
  *
@@ -91,6 +100,30 @@ public class PublicMaterialCalculatorService {
     /** Normed on the PERIMETER (1,05 m per m), so it is only added when the visitor gave one. */
     static final String SCREED_DAMPER_TAPE = "Монтаж демпферної стрічки";
 
+    // Concrete (V151, V227). Ready-mix buys the placed volume + the norm's own 1,5 %; on site, cement, sand
+    // and crushed stone per m³. The page does not count rebar (owner, 2026-12-21: it is the footing's
+    // project, and a «kg per m³» average would only pretend to be precise) — so neither position here
+    // carries a rebar norm the page would have to ask about.
+    static final String CONCRETE_READY = "Бетонування фундаменту з міксера (приймання, вібрування)";
+    static final String CONCRETE_SITE = "Приготування бетонного розчину для фундаменту";
+
+    // Aerated concrete blocks (V151, V162). A partition is normed per m² × its thickness and only up to
+    // 150 mm (the THICKNESS question's bound); a wall per m³, the same figure for any thickness — but the
+    // library sells a wall position at 200 and 300 mm only.
+    static final String BLOCK_PARTITION_TO_50 = "Кладка перегородки з газоблоку (піноблоку) до 50 м²";
+    static final String BLOCK_PARTITION_OVER_50 = "Кладка перегородки з газоблоку (піноблоку) від 50 м²";
+    static final String BLOCK_WALL_200 = "Кладка стін з газоблоку або піноблоку 200 мм";
+    static final String BLOCK_WALL_300 = "Кладка стін з газоблоку або піноблоку 300 мм";
+    /** Normed on the SECTION — the wall's thickness, m — per м.п. of the course. */
+    static final String BLOCK_FIRST_ROW = "Кладка першого (вирівнюючого) ряду газоблоку на цементний розчин";
+    static final String BLOCK_WALL_OTHER = "Кладка стін з газоблоку або піноблоку %s мм";
+    static final String GAS_BLOCK_MATERIAL = "GAS_BLOCK";
+    private static final BigDecimal PARTITION_MAX_MM = BigDecimal.valueOf(150);
+    private static final BigDecimal MM_PER_M = BigDecimal.valueOf(1000);
+    private static final BigDecimal MM3_PER_M3 = new BigDecimal("1000000000");
+    private static final BigDecimal QUARTER_PI =
+            BigDecimal.valueOf(Math.PI).divide(BigDecimal.valueOf(4), MathContext.DECIMAL64);
+
     private static final BigDecimal TWENTY = BigDecimal.valueOf(20);
     private static final BigDecimal FIFTY = BigDecimal.valueOf(50);
 
@@ -100,16 +133,21 @@ public class PublicMaterialCalculatorService {
     private static final BigDecimal OWN_NORM_MAX = BigDecimal.TEN;
 
     private final MaterialCalculatorService calculator;
+    private final MaterialRepository materialRepository;
 
     /**
      * What one calculator turned the visitor's answers into: the positions, the per-position
      * answers (a layer's millimetres), the perimeter, and the material a «своя норма» stands in for
-     * (null = this calculator takes none).
+     * (null = this calculator takes none). The concrete and block pages add what they computed from the
+     * sizes ({@code area}, {@code volume}, one block's m³) and {@code carryAs}: a line computed by a library
+     * norm under a name the library does not sell (a 375 mm wall) — the object gets that name, so it lands
+     * in the description, never under a wrong position.
      */
     private record Job(List<CalcLine> lines, Map<NormBasis, Map<UUID, BigDecimal>> perPosition,
-                       BigDecimal perimeter, String mainMaterial) {
+                       BigDecimal perimeter, String mainMaterial, BigDecimal area, BigDecimal volume,
+                       BigDecimal blockVolume, Map<UUID, String> carryAs) {
         static Job of(List<CalcLine> lines, BigDecimal perimeter, String mainMaterial) {
-            return new Job(lines, new EnumMap<>(NormBasis.class), perimeter, mainMaterial);
+            return new Job(lines, new EnumMap<>(NormBasis.class), perimeter, mainMaterial, null, null, null, Map.of());
         }
     }
 
@@ -123,16 +161,28 @@ public class PublicMaterialCalculatorService {
 
     public CalcPlan plan(PublicMaterialCalcRequest req) {
         Job job = job(req);
-        return new CalcPlan(job.lines(), job.perPosition(), job.perimeter());
+        List<CalcLine> lines = job.lines().stream()
+                .map(l -> job.carryAs().containsKey(l.id())
+                        ? new CalcLine(l.id(), job.carryAs().get(l.id()), l.unit(), l.trade(), l.quantity(), l.layout())
+                        : l)
+                .toList();
+        return new CalcPlan(lines, job.perPosition(), job.perimeter());
     }
 
     private Job job(PublicMaterialCalcRequest req) {
         Inputs in = req.inputs();
-        return switch (req.calculator()) {
+        PublicMaterialCalcRequest.PublicCalculator kind = req.calculator();
+        if (in.area() == null && kind != PublicMaterialCalcRequest.PublicCalculator.CONCRETE
+                && kind != PublicMaterialCalcRequest.PublicCalculator.GAS_BLOCK) {
+            throw new PublicCalcValidationException("error.public-calc.area-required");
+        }
+        return switch (kind) {
             case TILE -> Job.of(tile(in), null, TILE_MAIN_MATERIAL);
             case DRYWALL -> Job.of(drywall(in), in.perimeter(), null);
             case PLASTER -> plaster(in);
             case SCREED -> screed(in);
+            case CONCRETE -> concrete(in.concrete());
+            case GAS_BLOCK -> gasBlock(in.masonry());
         };
     }
 
@@ -153,7 +203,34 @@ public class PublicMaterialCalculatorService {
         return new PublicMaterialCalcResponse(
                 materials,
                 waste,
-                computed.parameters().stream().map(MissingParameter::parameter).distinct().toList());
+                computed.parameters().stream().map(MissingParameter::parameter).distinct().toList(),
+                geometry(job, materials));
+    }
+
+    /** The sizes' own figures, and the visitor's blocks in pieces — null on the pages that ask an area. */
+    private PublicMaterialCalcResponse.Geometry geometry(Job job, List<CalculatedMaterialLine> materials) {
+        if (job.area() == null && job.volume() == null) {
+            return null;
+        }
+        Integer blocks = null;
+        if (job.blockVolume() != null) {
+            UUID blockId = materialRepository.findByCode(GAS_BLOCK_MATERIAL).map(m -> m.getId()).orElse(null);
+            blocks = materials.stream()
+                    .filter(m -> m.materialId() != null && m.materialId().equals(blockId))
+                    .findFirst()
+                    // The norm's m³ WITH its allowance, before the purchase rounds it up to a whole m³ —
+                    // 3,2 m³ of walls is not 4 m³ of pieces.
+                    .map(m -> m.baseQuantity()
+                            .multiply(BigDecimal.ONE.add(m.wastePercent().movePointLeft(2)))
+                            .divide(job.blockVolume(), 0, RoundingMode.CEILING)
+                            .intValueExact())
+                    .orElse(null);
+        }
+        return new PublicMaterialCalcResponse.Geometry(scaled(job.area()), scaled(job.volume()), blocks);
+    }
+
+    private static BigDecimal scaled(BigDecimal v) {
+        return v == null ? null : v.setScale(3, RoundingMode.HALF_UP).stripTrailingZeros();
     }
 
     /**
@@ -287,6 +364,84 @@ public class PublicMaterialCalculatorService {
         return job;
     }
 
+    /**
+     * A footing's volume from its sizes, through ONE position: ready-mix or on-site mix, whatever the shape —
+     * «Бетонування фундаменту з міксера» says what it is (receiving, placing and vibrating; rebar and
+     * formwork are separate), and the library's strip and column footing positions carry no norm (V224).
+     */
+    private Job concrete(Concrete c) {
+        if (c == null) {
+            throw new PublicCalcValidationException("error.public-calc.foundation-required");
+        }
+        BigDecimal volume = switch (c.foundation()) {
+            case STRIP, SLAB -> {
+                if (c.lengthM() == null || c.widthM() == null || c.heightM() == null) {
+                    throw new PublicCalcValidationException("error.public-calc.sizes-required");
+                }
+                yield c.lengthM().multiply(c.widthM()).multiply(c.heightM());
+            }
+            case POSTS -> {
+                if (c.postCount() == null || c.postSizeMm() == null || c.heightM() == null) {
+                    throw new PublicCalcValidationException("error.public-calc.posts-required");
+                }
+                BigDecimal side = c.postSizeMm().divide(MM_PER_M, MathContext.DECIMAL64);
+                BigDecimal section = c.postSection() == PostSection.SQUARE
+                        ? side.multiply(side)
+                        : side.multiply(side).multiply(QUARTER_PI);
+                yield section.multiply(c.heightM()).multiply(BigDecimal.valueOf(c.postCount()));
+            }
+        };
+        String position = c.mix() == ConcreteMix.SITE ? CONCRETE_SITE : CONCRETE_READY;
+        CalcLine line = line(position, Trade.BUILDER, Unit.M3, volume, CourseLayout.STRAIGHT);
+        return new Job(List.of(line), new EnumMap<>(NormBasis.class), null, null, null, volume, null, Map.of());
+    }
+
+    /**
+     * Block walls: the walls' m² without the openings. Up to 150 mm it is a partition (per m², the layer's
+     * mm); thicker, a wall per m³ — at 200 or 300 mm its own position, at any other thickness the same
+     * per-m³ norm, carried to an object under its true name (which the library does not sell).
+     */
+    private Job gasBlock(Masonry m) {
+        if (m == null) {
+            throw new PublicCalcValidationException("error.public-calc.walls-required");
+        }
+        BigDecimal openings = m.openingsArea() == null ? BigDecimal.ZERO : m.openingsArea();
+        BigDecimal area = m.lengthM().multiply(m.heightM()).subtract(openings);
+        if (area.signum() <= 0) {
+            throw new PublicCalcValidationException("error.public-calc.openings-too-large");
+        }
+        BigDecimal mm = m.thicknessMm();
+        BigDecimal thickness = mm.divide(MM_PER_M, MathContext.DECIMAL64);
+        BigDecimal volume = area.multiply(thickness);
+        Map<NormBasis, Map<UUID, BigDecimal>> perPosition = new EnumMap<>(NormBasis.class);
+        Map<UUID, String> carryAs = new HashMap<>();
+        List<CalcLine> lines = new ArrayList<>();
+        CalcLine main;
+        if (mm.compareTo(PARTITION_MAX_MM) <= 0) {
+            main = line(area.compareTo(FIFTY) <= 0 ? BLOCK_PARTITION_TO_50 : BLOCK_PARTITION_OVER_50,
+                    Trade.BUILDER, Unit.M2, area, CourseLayout.STRAIGHT);
+            perPosition.put(NormBasis.THICKNESS, Map.of(main.id(), mm));
+        } else {
+            boolean is200 = mm.compareTo(BigDecimal.valueOf(200)) == 0;
+            boolean is300 = mm.compareTo(BigDecimal.valueOf(300)) == 0;
+            main = line(is200 ? BLOCK_WALL_200 : BLOCK_WALL_300, Trade.BUILDER, Unit.M3, volume, CourseLayout.STRAIGHT);
+            if (!is200 && !is300) {
+                carryAs.put(main.id(), BLOCK_WALL_OTHER.formatted(
+                        mm.stripTrailingZeros().toPlainString().replace('.', ',')));
+            }
+        }
+        lines.add(main);
+        if (Boolean.TRUE.equals(m.firstRow())) {
+            CalcLine firstRow = line(BLOCK_FIRST_ROW, Trade.BUILDER, Unit.LINEAR_METER, m.lengthM(),
+                    CourseLayout.STRAIGHT);
+            lines.add(firstRow);
+            perPosition.put(NormBasis.SECTION, Map.of(firstRow.id(), thickness));
+        }
+        BigDecimal blockVolume = m.blockLengthMm().multiply(m.blockHeightMm()).multiply(mm)
+                .divide(MM3_PER_M3, MathContext.DECIMAL64);
+        return new Job(lines, perPosition, null, null, area, volume, blockVolume, carryAs);
+    }
+
     /** A thickness the visitor gave must fit the kind; an empty one is the position's own suggestion. */
     private static void requireThickness(BigDecimal mm, int min, int max, String key) {
         if (mm != null && (mm.compareTo(BigDecimal.valueOf(min)) < 0 || mm.compareTo(BigDecimal.valueOf(max)) > 0)) {
@@ -304,8 +459,12 @@ public class PublicMaterialCalculatorService {
     }
 
     private static CalcLine line(String name, Trade trade, BigDecimal quantity, CourseLayout layout) {
+        return line(name, trade, Unit.M2, quantity, layout);
+    }
+
+    private static CalcLine line(String name, Trade trade, Unit unit, BigDecimal quantity, CourseLayout layout) {
         // A stable id per position, so a missing per-position answer would name the same line every time.
         UUID id = UUID.nameUUIDFromBytes(("public-calc:" + name).getBytes(StandardCharsets.UTF_8));
-        return new CalcLine(id, name, Unit.M2, trade, quantity, layout);
+        return new CalcLine(id, name, unit, trade, quantity, layout);
     }
 }

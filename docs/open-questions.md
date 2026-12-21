@@ -566,6 +566,55 @@ one-line summary — keep the item in the file as a record.
 - **Notes / options:** If wanted, join `upgrade_event` (type=CLICK, trigger=
   OBJECT_LIMIT/ESTIMATE_LIMIT, distinct user) against the over-limit cohort. Low
   priority — the raw by-trigger breakdown already answers "which ceiling drives it".
+- **2026-12-21 (iteration-warm-masters):** the admin now joins clicks to money per trigger (click → monobank
+  invoice within 2 h → paid) and lists the masters who tapped at a limit («Впирались у ліміт — напиши їм»).
+  The «% of limit-hitters who clicked» number itself is still not computed — owner's call whether it is needed.
+
+### Rebar by geometry on the concrete calculator
+- **Status:** OPEN
+- **Since:** 2026-12-21 ([iteration-concrete-block-calculators.md](iteration-concrete-block-calculators.md))
+- **Context:** the page counts no rebar and asks no «kg per m³» (owner: the average would only pretend to be
+  precise); under the result: «Арматура — за проєктом фундаменту, цей калькулятор її не рахує».
+- **Notes / options:** count it from geometry — a strip: longitudinal bars × length + stirrups at a step; a slab:
+  a mesh at a step; mass from length by the ДСТУ weight of 1 m per diameter. When there is a source and demand.
+
+### Masonry reinforcement from the master's own figures (block calculator)
+- **Status:** OPEN
+- **Since:** 2026-12-21 ([iteration-concrete-block-calculators.md](iteration-concrete-block-calculators.md))
+- **Context:** not counted; «Армування кладки — за проєктом або інструкцією виробника блоків; тут не рахується».
+  No new norm without a checked source (owner).
+- **Notes / options:** the master types «армую кожен N-й ряд, M стрижнів» and we count metres — arithmetic from
+  his data, not our norm.
+
+### Block wall positions at 250 / 375 / 400 mm, and the partition's 0,0010
+- **Status:** OPEN
+- **Since:** 2026-12-21 ([iteration-concrete-block-calculators.md](iteration-concrete-block-calculators.md))
+- **Context:** the library sells a block wall at 200 and 300 mm only; another thickness is counted by the same
+  per-m³ norm but lands in the object's description, not in the estimate and its shopping list. Separately,
+  V151's partition coefficient 0,00099 per mm was stored as 0,0010 (`numeric(15,4)`): a partition buys 1,00 m³
+  of blocks per m³, a wall 0,99. Ready-mix and blocks are bought in whole m³ (no package).
+- **Notes / options:** a migration adding the three wall positions with the 300 mm norms (price — owner);
+  `qty_per_unit` precision or a per-m³ partition norm. Data rewrite → preview before→after first.
+
+### «Бланк акта» on /zrazok-akta
+- **Status:** OPEN
+- **Since:** 2026-12-21 ([iteration-seo-gsc-2026-12.md](iteration-seo-gsc-2026-12.md))
+- **Context:** the SEO prompt asks to call the PDF «Бланк акта (PDF)» and the title «…зразок і бланк»; the PDF is a
+  filled sample with made-up names and sums, not a blank form.
+- **Notes / options:** keep «зразок», or generate a real blank from the same act generator. Owner's call.
+
+### From a PRO button to a payment — the leaks found 2026-12-21, waiting for the owner
+- **Status:** OPEN
+- **Since:** 2026-12-21 ([iteration-warm-masters.md](iteration-warm-masters.md), part 1 — diagnosis only)
+- **Context:** every PRO button opens the one purchase sheet and reaches monobank in 2 taps (PRO from the
+  object cap: 3), but (1) an unverified email is refused only AFTER «Оплатити» (except from the profile) and
+  nothing brings him back after verifying; (2) the PRO sheet's one line never names what he tapped for
+  (sketch, receipts, profit, import); (3) the estimate cap offers PRO only, though a paid object has
+  unlimited estimates (`unlock` refuses a writable object); (4) «Подали заявку» counts a form gone since
+  2026-07-02.
+- **Notes / options:** A — ask for the email at the tap in every trigger; B — a per-trigger first line + the
+  sum on the PRO button; C — «Тільки цей обʼєкт — 149 ₴» at the estimate cap (backend: unlock a writable FREE
+  object); D — drop «Подали заявку» and the dead `upgradeApi.interest`. Read prod's funnel in the admin first.
 
 ### MetricsService full table scans
 - **Status:** OPEN

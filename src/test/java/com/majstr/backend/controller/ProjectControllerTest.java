@@ -99,10 +99,12 @@ class ProjectControllerTest {
     }
 
     @Test
-    void createFromCalculator_withoutArea_is400() throws Exception {
+    void createFromCalculator_withoutInputs_is400() throws Exception {
+        // The area is no longer required at the door — the concrete and block pages ask sizes instead; the
+        // service refuses a missing area per calculator (ConcreteAndBlockCalculatorIntegrationTest).
         mockMvc.perform(post("/api/projects/from-calculator")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"calculator\":\"TILE\",\"inputs\":{}}"))
+                        .content("{\"calculator\":\"TILE\"}"))
                 .andExpect(status().isBadRequest());
     }
 

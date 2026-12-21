@@ -61,7 +61,9 @@ public class CalculatorObjectService {
             PublicCalculator.TILE, "Розрахунок з калькулятора плитки",
             PublicCalculator.DRYWALL, "Розрахунок з калькулятора гіпсокартону",
             PublicCalculator.PLASTER, "Розрахунок з калькулятора штукатурки",
-            PublicCalculator.SCREED, "Розрахунок з калькулятора стяжки");
+            PublicCalculator.SCREED, "Розрахунок з калькулятора стяжки",
+            PublicCalculator.CONCRETE, "Розрахунок з калькулятора бетону",
+            PublicCalculator.GAS_BLOCK, "Розрахунок з калькулятора газоблоку");
 
     private final PublicMaterialCalculatorService publicCalculator;
     private final ProjectService projectService;
@@ -121,16 +123,13 @@ public class CalculatorObjectService {
         }
         estimateService.addItemsFromCatalogBatch(estimate.id(), entries, ownerId);
 
-        Map<UUID, BigDecimal> thicknesses = new HashMap<>();
-        plan.perPosition().getOrDefault(NormBasis.THICKNESS, Map.of()).forEach((lineId, mm) -> {
-            UUID itemId = itemOfLine.get(lineId);
-            if (itemId != null) {
-                thicknesses.put(itemId, mm);
-            }
-        });
-        if (plan.perimeter() != null || !thicknesses.isEmpty()) {
+        Map<UUID, BigDecimal> thicknesses = byItem(plan, NormBasis.THICKNESS, itemOfLine);
+        // The block page's first course: its norm reads the wall's thickness as the SECTION, metres.
+        Map<UUID, BigDecimal> sections = byItem(plan, NormBasis.SECTION, itemOfLine);
+        if (plan.perimeter() != null || !thicknesses.isEmpty() || !sections.isEmpty()) {
             materialCalculator.saveParams(estimate.id(), ownerId, new MaterialParamsRequest(
-                    plan.perimeter(), null, thicknesses.isEmpty() ? null : thicknesses, null, null, null, null, null));
+                    plan.perimeter(), sections.isEmpty() ? null : sections,
+                    thicknesses.isEmpty() ? null : thicknesses, null, null, null, null, null));
         }
 
         MaterialCalculationResponse materials = materialCalculator.calculate(estimate.id(), ownerId,
@@ -143,6 +142,19 @@ public class CalculatorObjectService {
             materialCalculator.toShoppingList(estimate.id(), ownerId, new MaterialApplyRequest(toBuy));
         }
         return new CalculatorObjectResponse(project.id(), estimate.id(), missing);
+    }
+
+    /** A per-position answer of the page, re-keyed from the page's line to the estimate item it became. */
+    private static Map<UUID, BigDecimal> byItem(PublicMaterialCalculatorService.CalcPlan plan, NormBasis basis,
+                                                Map<UUID, UUID> itemOfLine) {
+        Map<UUID, BigDecimal> out = new HashMap<>();
+        plan.perPosition().getOrDefault(basis, Map.of()).forEach((lineId, value) -> {
+            UUID itemId = itemOfLine.get(lineId);
+            if (itemId != null) {
+                out.put(itemId, value);
+            }
+        });
+        return out;
     }
 
     /**

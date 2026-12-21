@@ -22,7 +22,7 @@ public record PublicMaterialCalcRequest(
         @NotNull @Valid Inputs inputs
 ) {
 
-    public enum PublicCalculator { TILE, DRYWALL, PLASTER, SCREED }
+    public enum PublicCalculator { TILE, DRYWALL, PLASTER, SCREED, CONCRETE, GAS_BLOCK }
 
     /** The tile formats the library has a laying position for (V146 + V148). */
     public enum TileFormat {
@@ -44,8 +44,17 @@ public record PublicMaterialCalcRequest(
     /** A cement screed from bags, or a self-levelling floor. */
     public enum ScreedKind { CEMENT, SELF_LEVELLING }
 
+    /** A strip footing, a slab, or posts (bored or cast in square formwork). */
+    public enum Foundation { STRIP, SLAB, POSTS }
+
+    /** Ready-mix from a mixer truck, or mixed on site from cement, sand and crushed stone. */
+    public enum ConcreteMix { READY, SITE }
+
+    public enum PostSection { ROUND, SQUARE }
+
     public record Inputs(
-            @NotNull @DecimalMin(value = "0", inclusive = false) @DecimalMax("10000") BigDecimal area,
+            /** The m² a tile, drywall, plaster or screed job covers; the concrete and block pages ask sizes instead. */
+            @DecimalMin(value = "0", inclusive = false) @DecimalMax("10000") BigDecimal area,
             /** 0-30 %; absent = the calculator's default (10 %). */
             @DecimalMin("0") @DecimalMax("30") BigDecimal wastePercent,
             TileFormat format,
@@ -79,6 +88,43 @@ public record PublicMaterialCalcRequest(
             /** Cement screed only: lay a reinforcing mesh under it. */
             Boolean withMesh,
             /** Cement screed only: lay a polyethylene film under it. */
-            Boolean withFilm
+            Boolean withFilm,
+            /** CONCRETE only. */
+            @Valid Concrete concrete,
+            /** GAS_BLOCK only. */
+            @Valid Masonry masonry
+    ) {}
+
+    /**
+     * A footing's sizes, metres. STRIP: the strip's total length × its width × its height. SLAB: length ×
+     * width × thickness ({@code heightM}). POSTS: {@code postCount} posts of {@code postSizeMm} (a round
+     * post's diameter, a square one's side) sunk {@code heightM} deep.
+     */
+    public record Concrete(
+            @NotNull Foundation foundation,
+            /** Absent = ready-mix. */
+            ConcreteMix mix,
+            @DecimalMin(value = "0", inclusive = false) @DecimalMax("1000") BigDecimal lengthM,
+            @DecimalMin(value = "0", inclusive = false) @DecimalMax("100") BigDecimal widthM,
+            @DecimalMin(value = "0", inclusive = false) @DecimalMax("10") BigDecimal heightM,
+            @Min(1) @Max(1000) Integer postCount,
+            @DecimalMin("50") @DecimalMax("2000") BigDecimal postSizeMm,
+            /** Absent = round. */
+            PostSection postSection
+    ) {}
+
+    /**
+     * Walls of aerated concrete blocks: their total length and height, metres, the windows and doors taken
+     * off them, m², the block's thickness and face (length × height), mm — which differ by maker.
+     */
+    public record Masonry(
+            @NotNull @DecimalMin(value = "0", inclusive = false) @DecimalMax("1000") BigDecimal lengthM,
+            @NotNull @DecimalMin(value = "0", inclusive = false) @DecimalMax("20") BigDecimal heightM,
+            @DecimalMin("0") @DecimalMax("10000") BigDecimal openingsArea,
+            @NotNull @DecimalMin("50") @DecimalMax("500") BigDecimal thicknessMm,
+            @NotNull @DecimalMin("100") @DecimalMax("1000") BigDecimal blockLengthMm,
+            @NotNull @DecimalMin("100") @DecimalMax("1000") BigDecimal blockHeightMm,
+            /** Lay the first, levelling course on cement mortar. */
+            Boolean firstRow
     ) {}
 }

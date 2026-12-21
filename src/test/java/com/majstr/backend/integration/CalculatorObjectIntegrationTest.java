@@ -8,6 +8,9 @@ import com.majstr.backend.dto.PublicMaterialCalcRequest;
 import com.majstr.backend.dto.PublicMaterialCalcRequest.DrywallWork;
 import com.majstr.backend.dto.PublicMaterialCalcRequest.Inputs;
 import com.majstr.backend.dto.PublicMaterialCalcRequest.PlasterKind;
+import com.majstr.backend.dto.PublicMaterialCalcRequest.Concrete;
+import com.majstr.backend.dto.PublicMaterialCalcRequest.Foundation;
+import com.majstr.backend.dto.PublicMaterialCalcRequest.Masonry;
 import com.majstr.backend.dto.PublicMaterialCalcRequest.PublicCalculator;
 import com.majstr.backend.dto.PublicMaterialCalcRequest.ScreedKind;
 import com.majstr.backend.dto.PublicMaterialCalcRequest.TileFormat;
@@ -61,7 +64,7 @@ class CalculatorObjectIntegrationTest extends IntegrationTestBase {
     private static Inputs inputs(BigDecimal area, TileFormat format, DrywallWork work, BigDecimal perimeter,
                                  PlasterKind plaster, ScreedKind screed, BigDecimal mm) {
         return new Inputs(area, null, format, null, null, null, null, work, perimeter, null,
-                plaster, null, screed, mm, null, null);
+                plaster, null, screed, mm, null, null, null, null);
     }
 
     private static PublicMaterialCalcRequest req(PublicCalculator kind, Inputs in) {
@@ -131,6 +134,50 @@ class CalculatorObjectIntegrationTest extends IntegrationTestBase {
                 .filteredOn(i -> i.name().equals("Монтаж демпферної стрічки"))
                 .singleElement().satisfies(i -> assertThat(i.quantity()).isEqualByComparingTo("17"));
         sameAsThePage(req, created);
+    }
+
+    @Test
+    void concrete_becomesHisPositionWithTheSameMaterials() {
+        trades(Trade.BUILDER);
+        PublicMaterialCalcRequest req = req(PublicCalculator.CONCRETE, sized(new Concrete(Foundation.STRIP, null,
+                new BigDecimal("24"), new BigDecimal("0.4"), new BigDecimal("0.7"), null, null, null), null));
+
+        CalculatorObjectResponse created = service.create(req, ownerId, UUID.randomUUID());
+
+        assertThat(created.missing()).isEmpty();
+        sameAsThePage(req, created);
+    }
+
+    @Test
+    void blockWall_carriesTheFirstCoursesSection_andBuysWhatThePageBuys() {
+        trades(Trade.BUILDER);
+        PublicMaterialCalcRequest req = req(PublicCalculator.GAS_BLOCK, sized(null, new Masonry(new BigDecimal("12"),
+                new BigDecimal("2.8"), new BigDecimal("3"), new BigDecimal("300"), new BigDecimal("600"),
+                new BigDecimal("200"), true)));
+
+        CalculatorObjectResponse created = service.create(req, ownerId, UUID.randomUUID());
+
+        assertThat(created.missing()).isEmpty();
+        assertThat(estimateService.get(created.estimateId(), ownerId).items()).extracting(i -> i.name())
+                .containsExactly("Кладка стін з газоблоку або піноблоку 300 мм",
+                        "Кладка першого (вирівнюючого) ряду газоблоку на цементний розчин");
+        sameAsThePage(req, created);
+    }
+
+    @Test
+    void aBlockThicknessTheLibraryDoesNotSell_goesIntoTheDescriptionUnderItsOwnName() {
+        trades(Trade.BUILDER);
+        PublicMaterialCalcRequest req = req(PublicCalculator.GAS_BLOCK, sized(null, new Masonry(new BigDecimal("10"),
+                new BigDecimal("3"), null, new BigDecimal("375"), new BigDecimal("625"), new BigDecimal("250"), false)));
+
+        CalculatorObjectResponse created = service.create(req, ownerId, UUID.randomUUID());
+
+        assertThat(created.missing()).containsExactly("Кладка стін з газоблоку або піноблоку 375 мм — 11,25 м³");
+    }
+
+    private static Inputs sized(Concrete concrete, Masonry masonry) {
+        return new Inputs(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                concrete, masonry);
     }
 
     @Test

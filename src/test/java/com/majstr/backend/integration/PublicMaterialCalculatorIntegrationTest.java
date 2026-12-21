@@ -428,7 +428,7 @@ class PublicMaterialCalculatorIntegrationTest extends IntegrationTestBase {
     void aVisitorsBagFigureIsPerMillimetreAndBoundedLikeTheAdhesive() throws Exception {
         PublicMaterialCalcRequest own = new PublicMaterialCalcRequest(PublicCalculator.PLASTER, new Inputs(
                 new BigDecimal("10"), BigDecimal.ZERO, null, null, null, null, new BigDecimal("0.9"), null, null, null,
-                PlasterKind.GYPSUM, PlasterMethod.MACHINE, null, new BigDecimal("10"), null, null));
+                PlasterKind.GYPSUM, PlasterMethod.MACHINE, null, new BigDecimal("10"), null, null, null, null));
         CalculatedMaterialLine mix = only(publicService.calculate(own), "Штукатурка гіпсова машинна");
         assertThat(mix.baseQuantity()).isEqualByComparingTo("90");
         assertThat(mix.sources()).allMatch(s -> s.ownNorm());
@@ -578,7 +578,7 @@ class PublicMaterialCalculatorIntegrationTest extends IntegrationTestBase {
         return new PublicMaterialCalcRequest(PublicCalculator.TILE, new Inputs(new BigDecimal(area),
                 waste == null ? null : new BigDecimal(waste), format,
                 joint == null ? null : new BigDecimal(joint), null, null, null, null, null, null,
-                null, null, null, null, null, null));
+                null, null, null, null, null, null, null, null));
     }
 
     private static PublicMaterialCalcRequest tile(TileFormat format, String area, String waste,
@@ -586,19 +586,19 @@ class PublicMaterialCalculatorIntegrationTest extends IntegrationTestBase {
         return new PublicMaterialCalcRequest(PublicCalculator.TILE, new Inputs(new BigDecimal(area),
                 waste == null ? null : new BigDecimal(waste), format, null, layout,
                 boxArea == null ? null : new BigDecimal(boxArea), null, null, null, null,
-                null, null, null, null, null, null));
+                null, null, null, null, null, null, null, null));
     }
 
     private static PublicMaterialCalcRequest tileWithOwnNorm(TileFormat format, String area, String ownNorm) {
         return new PublicMaterialCalcRequest(PublicCalculator.TILE, new Inputs(new BigDecimal(area),
                 new BigDecimal("10"), format, null, null, null, new BigDecimal(ownNorm), null, null, null,
-                null, null, null, null, null, null));
+                null, null, null, null, null, null, null, null));
     }
 
     private static PublicMaterialCalcRequest drywall(DrywallWork work, String area, String perimeter, Integer layers) {
         return new PublicMaterialCalcRequest(PublicCalculator.DRYWALL, new Inputs(new BigDecimal(area), null,
                 null, null, null, null, null, work, perimeter == null ? null : new BigDecimal(perimeter), layers,
-                null, null, null, null, null, null));
+                null, null, null, null, null, null, null, null));
     }
 
     private static PublicMaterialCalcRequest plaster(PlasterKind kind, PlasterMethod method, String area, String mm) {
@@ -609,7 +609,7 @@ class PublicMaterialCalculatorIntegrationTest extends IntegrationTestBase {
                                                      String waste) {
         return new PublicMaterialCalcRequest(PublicCalculator.PLASTER, new Inputs(new BigDecimal(area),
                 new BigDecimal(waste), null, null, null, null, null, null, null, null,
-                kind, method, null, mm == null ? null : new BigDecimal(mm), null, null));
+                kind, method, null, mm == null ? null : new BigDecimal(mm), null, null, null, null));
     }
 
     private static PublicMaterialCalcRequest screed(ScreedKind kind, String area, String mm, Boolean mesh,
@@ -617,7 +617,7 @@ class PublicMaterialCalculatorIntegrationTest extends IntegrationTestBase {
         return new PublicMaterialCalcRequest(PublicCalculator.SCREED, new Inputs(new BigDecimal(area),
                 new BigDecimal("10"), null, null, null, null, null, null,
                 perimeter == null ? null : new BigDecimal(perimeter), null,
-                null, null, kind, mm == null ? null : new BigDecimal(mm), mesh, film));
+                null, null, kind, mm == null ? null : new BigDecimal(mm), mesh, film, null, null));
     }
 
     private static CalculatedMaterialLine only(PublicMaterialCalcResponse res, String namePrefix) {

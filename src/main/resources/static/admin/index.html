@@ -243,6 +243,12 @@
                     <div id="upgradeLeads" style="margin-top:12px"></div>
                 </section>
 
+                <h2>Впирались у ліміт — напиши їм</h2>
+                <section class="card">
+                    <div id="upgradeFunnel"><p class="muted">Завантаження…</p></div>
+                    <div id="warmMasters" style="margin-top:12px"></div>
+                </section>
+
                 <h2>Зростання — реєстрації за день</h2>
                 <section class="card">
                     <canvas id="growthChart" height="110"></canvas>
@@ -1045,6 +1051,69 @@
                <table><thead><tr><th>Email</th><th class="hide-mobile">Ім'я</th><th>Що потрібно</th><th>Дата</th></tr></thead><tbody>`
               + leads.map(l => `<tr><td>${escapeHtml(l.email)}</td><td class="hide-mobile">${escapeHtml(l.fullName)}</td><td>${l.reason ? escapeHtml(l.reason) : '<span class="muted">—</span>'}</td><td class="muted">${fmt(l.createdAt)}</td></tr>`).join('')
               + `</tbody></table>`;
+    }
+
+    // «Впирались у ліміт — напиши їм»: per trigger, PRO button → monobank invoice → paid (a payment goes to
+    // the master's last click within 2 h before its invoice), then who to write to — never-paid and recently
+    // seen first. The phone is users.phone only; the number shared with the bot stays out (owner, V226).
+    let warmRows = [];
+    // Every cell quoted, inner quotes doubled: a name with a comma or a quote stays one cell.
+    const csvCell = v => '"' + String(v ?? '').split('"').join('""') + '"';
+    const triggersText = m => Object.entries(m || {}).map(([k, n]) => k + ' ×' + n).join(', ');
+
+    async function loadWarmMasters() {
+        const resp = await api('/admin/metrics/warm-masters');
+        if (!resp.ok) return;
+        const r = await resp.json();
+        const funnel = r.funnel || [];
+        document.getElementById('upgradeFunnel').innerHTML = funnel.length === 0
+            ? '<p class="muted">Ще ніхто не натискав.</p>'
+            : `<p class="muted" style="margin:0 0 8px">Від кнопки до оплати, за весь час. «Відкрили оплату» = створено рахунок monobank протягом 2 год після натискання; «email не підтв.» — серед тих, хто натискав (без підтвердженого email оплату не відкрити).</p>
+               <table><thead><tr><th>Тригер</th><th>Кліків</th><th>Майстрів</th><th>Email не підтв.</th><th>Відкрили оплату</th><th>Оплатили</th></tr></thead><tbody>`
+              + funnel.map(f => `<tr><td>${f.trigger === 'NONE' ? '<span class="muted">без кнопки</span>' : escapeHtml(f.trigger)}</td><td>${f.clicks}</td><td>${f.masters}</td><td>${f.unverifiedNow}</td><td>${f.openedInvoice}</td><td><b>${f.paid}</b></td></tr>`).join('')
+              + `</tbody></table>`;
+        warmRows = r.masters || [];
+        const fmt = iso => iso ? dateFormat.format(new Date(iso)) : '—';
+        const box = document.getElementById('warmMasters');
+        box.innerHTML = warmRows.length === 0
+            ? '<p class="muted">Ще ніхто не впирався в ліміт.</p>'
+            : `<p class="muted" style="margin:0 0 8px">Натискав PRO на ліміті (обʼєкти, кошториси, фото, офлайн, «лише перегляд») або будь-яку PRO-кнопку 3+ рази. Спершу ті, хто не платив і заходив нещодавно. Усього: <b>${warmRows.length}</b>
+               &nbsp;<button type="button" id="warmCopy">Скопіювати список</button> <span id="warmCopied" class="muted"></span></p>
+               <table><thead><tr><th>Майстер</th><th>Телефон</th><th>План</th><th class="hide-mobile">Джерело</th><th>Обʼєкти / кошт. / підп.</th><th>На ліміті</th><th class="hide-mobile">Тригери</th><th>Заходив</th><th>Платив</th></tr></thead><tbody>`
+              + warmRows.map(m => `<tr>
+                    <td><a href="#" class="warm-link" data-user="${m.userId}">${escapeHtml(m.fullName || '—')}</a><br><a href="mailto:${encodeURIComponent(m.email)}" class="muted">${escapeHtml(m.email)}</a></td>
+                    <td>${m.phone ? '<a href="tel:' + encodeURIComponent(m.phone) + '">' + escapeHtml(m.phone) + '</a>' : '<span class="muted">—</span>'}</td>
+                    <td><span class="badge ${escapeHtml(m.plan)}">${escapeHtml(m.plan)}</span></td>
+                    <td class="hide-mobile">${escapeHtml(m.source)}</td>
+                    <td>${m.objects} / ${m.estimates} / ${m.signedEstimates}</td>
+                    <td>${m.limitClicks}<span class="muted"> з ${m.totalClicks}</span></td>
+                    <td class="hide-mobile muted">${escapeHtml(triggersText(m.clicksByTrigger))}</td>
+                    <td class="muted">${fmt(m.lastActiveAt)}</td>
+                    <td>${m.everPaid ? '✅' : '—'}</td>
+                </tr>`).join('')
+              + `</tbody></table>`;
+        box.querySelectorAll('.warm-link').forEach(a => a.addEventListener('click', ev => {
+            ev.preventDefault();
+            loadUserDetail(a.dataset.user);
+        }));
+        const copy = document.getElementById('warmCopy');
+        if (copy) copy.addEventListener('click', copyWarmMasters);
+    }
+
+    async function copyWarmMasters() {
+        const head = ['Імʼя', 'Email', 'Телефон', 'План', 'Джерело', 'Обʼєктів', 'Кошторисів', 'Підписаних',
+            'Разів на ліміті', 'Усього кліків PRO', 'Тригери', 'Заходив', 'Платив'];
+        const lines = [head, ...warmRows.map(m => [m.fullName, m.email, m.phone, m.plan, m.source, m.objects,
+            m.estimates, m.signedEstimates, m.limitClicks, m.totalClicks, triggersText(m.clicksByTrigger),
+            m.lastActiveAt || '', m.everPaid ? 'так' : 'ні'])];
+        const csv = lines.map(row => row.map(csvCell).join(',')).join('\n');
+        const note = document.getElementById('warmCopied');
+        try {
+            await navigator.clipboard.writeText(csv);
+            note.textContent = 'Скопійовано: ' + warmRows.length;
+        } catch (e) {
+            note.textContent = 'Не вдалося скопіювати';
+        }
     }
 
     // «Залиште телефон — передзвонимо» (V191): who asked, with the number they left; a call marked
@@ -2449,6 +2518,7 @@
             await loadHelpRequests();
             await loadReviews(); // the unread count on the «Відгуки» menu item
             await loadUpgradeInterest();
+            await loadWarmMasters();
             await loadGrowth();
             await loadUsers();
         } catch (e) {

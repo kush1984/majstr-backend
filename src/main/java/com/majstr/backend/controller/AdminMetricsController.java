@@ -8,10 +8,12 @@ import com.majstr.backend.dto.MetricsOverviewResponse;
 import com.majstr.backend.dto.SourceBreakdownResponse;
 import com.majstr.backend.dto.UpgradeInterestResponse;
 import com.majstr.backend.dto.VisitStatsResponse;
+import com.majstr.backend.dto.WarmMastersResponse;
 import com.majstr.backend.service.HelpRequestService;
 import com.majstr.backend.service.MetricsService;
 import com.majstr.backend.service.SiteVisitService;
 import com.majstr.backend.service.UpgradeEventService;
+import com.majstr.backend.service.WarmMastersService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -38,6 +40,7 @@ public class AdminMetricsController {
     private final UpgradeEventService upgradeEventService;
     private final SiteVisitService siteVisitService;
     private final HelpRequestService helpRequestService;
+    private final WarmMastersService warmMastersService;
 
     @Operation(summary = "Aggregate snapshot for the admin dashboard")
     @GetMapping("/overview")
@@ -49,6 +52,12 @@ public class AdminMetricsController {
     @GetMapping("/upgrade-interest")
     public UpgradeInterestResponse upgradeInterest() {
         return upgradeEventService.interestStats();
+    }
+
+    @Operation(summary = "PRO button → invoice → paid by trigger, and the masters who hit a FREE limit (who to write to)")
+    @GetMapping("/warm-masters")
+    public WarmMastersResponse warmMasters() {
+        return warmMastersService.report();
     }
 
     @Operation(summary = "Masters who asked for a setup call, open calls first, with the phone they left (V191)")
