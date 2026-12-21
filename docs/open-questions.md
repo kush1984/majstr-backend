@@ -597,14 +597,17 @@ one-line summary — keep the item in the file as a record.
   `qty_per_unit` precision or a per-m³ partition norm. Data rewrite → preview before→after first.
 
 ### «Бланк акта» on /zrazok-akta
-- **Status:** OPEN
+- **Status:** RESOLVED 2026-12-21 — the owner chose a real blank: `blank-akta.pdf`, drawn in the act's fonts and
+  columns, every field empty ([iteration-seo-gsc-2026-12.md](iteration-seo-gsc-2026-12.md)).
 - **Since:** 2026-12-21 ([iteration-seo-gsc-2026-12.md](iteration-seo-gsc-2026-12.md))
 - **Context:** the SEO prompt asks to call the PDF «Бланк акта (PDF)» and the title «…зразок і бланк»; the PDF is a
   filled sample with made-up names and sums, not a blank form.
 - **Notes / options:** keep «зразок», or generate a real blank from the same act generator. Owner's call.
 
 ### From a PRO button to a payment — the leaks found 2026-12-21, waiting for the owner
-- **Status:** OPEN
+- **Status:** RESOLVED 2026-12-21 — A–D built (PWA 1.115.0, [iteration-warm-masters.md](iteration-warm-masters.md)
+  round 2): the email first and back to the sheet, the line of the tapped button + the sum, 149 ₴ at the estimate
+  cap, «Подали заявку» gone. Watch the «Відкрили оплату» column in «PRO і оплати».
 - **Since:** 2026-12-21 ([iteration-warm-masters.md](iteration-warm-masters.md), part 1 — diagnosis only)
 - **Context:** every PRO button opens the one purchase sheet and reaches monobank in 2 taps (PRO from the
   object cap: 3), but (1) an unverified email is refused only AFTER «Оплатити» (except from the profile) and

@@ -288,9 +288,28 @@ public class SiteVisitService {
                         rs.getBoolean("google")));
             }
         }, regFrom, regTo);
+        // Where each day's visitors came from — the same first row per visitor-day the source tables read,
+        // named the way the tooltip names a sign-up's first touch (UTM, else the site, else the page).
+        Map<LocalDate, List<VisitStatsResponse.DaySource>> sources = new HashMap<>();
+        jdbc.query("""
+                WITH firsts AS (
+                    SELECT DISTINCT ON (day, visitor) day, utm_source, referrer_host, entry_path
+                    FROM site_visit WHERE day BETWEEN ? AND ? AND %s
+                    ORDER BY day, visitor, occurred_at, id)
+                SELECT day,
+                       CASE WHEN utm_source IS NOT NULL THEN 'UTM' WHEN referrer_host IS NOT NULL THEN 'REFERRER'
+                            WHEN entry_path IS NOT NULL THEN 'ENTRY' ELSE 'NONE' END AS kind,
+                       COALESCE(utm_source, referrer_host, entry_path) AS value,
+                       count(*) AS visitors
+                FROM firsts GROUP BY 1, 2, 3 ORDER BY day, visitors DESC, value
+                """.formatted(HUMAN), rs -> {
+            sources.computeIfAbsent(rs.getObject("day", LocalDate.class), d -> new ArrayList<>())
+                    .add(new VisitStatsResponse.DaySource(rs.getString("kind"), rs.getString("value"),
+                            rs.getLong("visitors")));
+        }, from, to);
         List<VisitStatsResponse.Day> out = new ArrayList<>(byDay.size());
         byDay.forEach((day, row) -> out.add(new VisitStatsResponse.Day(day, row[0], row[1], row[2],
-                signups.getOrDefault(day, List.of()))));
+                signups.getOrDefault(day, List.of()), sources.getOrDefault(day, List.of()))));
         return out;
     }
 

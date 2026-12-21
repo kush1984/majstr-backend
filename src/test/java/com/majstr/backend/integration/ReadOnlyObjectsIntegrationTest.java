@@ -123,6 +123,32 @@ class ReadOnlyObjectsIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
+    void aWritableObjectAtTheEstimateCapIsBoughtOut_butNeverTwice_andNeverOnPro() {
+        lapseToFree();
+        newEstimate(first);
+        newEstimate(first);
+        newEstimate(first);
+        assertThatThrownBy(() -> newEstimate(first)).isInstanceOf(LimitExceededException.class);
+        jdbc.update("UPDATE users SET object_credits = 2 WHERE id = ?", master.getId());
+
+        // «Тільки цей обʼєкт — 149 ₴» at the estimate limit (iteration-warm-masters, C).
+        assertThatCode(() -> projectService.requireUnlockable(first, master.getId())).doesNotThrowAnyException();
+        assertThat(projectService.unlock(first, master.getId()).paid()).isTrue();
+        assertThatCode(() -> newEstimate(first)).doesNotThrowAnyException();
+
+        // Paid already: the second credit stays where it is.
+        assertThatThrownBy(() -> projectService.unlock(first, master.getId()))
+                .isInstanceOfSatisfying(ObjectUnlockException.class,
+                        ex -> assertThat(ex.getCode()).isEqualTo("OBJECT_NOT_LOCKED"));
+        assertThat(jdbc.queryForObject("SELECT object_credits FROM users WHERE id = ?", Integer.class,
+                master.getId())).isEqualTo(1);
+        // PRO has no per-object caps: nothing to buy.
+        backToPro();
+        assertThatThrownBy(() -> projectService.requireUnlockable(second, master.getId()))
+                .isInstanceOf(ObjectUnlockException.class);
+    }
+
+    @Test
     void closingOneOfTheFirstObjectsDoesNotPromoteTheNext() {
         lapseToFree();
         projectService.updateStatus(first, ProjectStatus.CANCELLED, master.getId());
@@ -149,11 +175,6 @@ class ReadOnlyObjectsIntegrationTest extends IntegrationTestBase {
                         ex -> assertThat(ex.getCode()).isEqualTo("NO_OBJECT_CREDIT"));
 
         jdbc.update("UPDATE users SET object_credits = 1 WHERE id = ?", master.getId());
-        // A writable object is refused, the credit kept — 149 ₴ is never spent on nothing.
-        assertThatThrownBy(() -> projectService.unlock(first, master.getId()))
-                .isInstanceOfSatisfying(ObjectUnlockException.class,
-                        ex -> assertThat(ex.getCode()).isEqualTo("OBJECT_NOT_LOCKED"));
-
         ProjectResponse unlocked = projectService.unlock(third, master.getId());
 
         assertThat(unlocked.readOnly()).isFalse();

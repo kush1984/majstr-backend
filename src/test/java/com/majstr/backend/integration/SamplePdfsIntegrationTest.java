@@ -1,6 +1,12 @@
 package com.majstr.backend.integration;
 
 import com.lowagie.text.Anchor;
+import com.lowagie.text.Document;
+import com.lowagie.text.PageSize;
+import com.lowagie.text.Paragraph;
+import com.lowagie.text.pdf.PdfPCell;
+import com.lowagie.text.pdf.PdfPTable;
+import com.lowagie.text.pdf.PdfWriter;
 import com.lowagie.text.Element;
 import com.lowagie.text.Font;
 import com.lowagie.text.Phrase;
@@ -107,7 +113,153 @@ class SamplePdfsIntegrationTest extends IntegrationTestBase {
             Files.createDirectories(dir);
             Files.write(dir.resolve("zrazok-koshtorysu.pdf"), stamp(estimate, footer, keywords, "Зразок кошторису"));
             Files.write(dir.resolve("zrazok-akta.pdf"), stamp(act, footer, keywords, "Зразок акта виконаних робіт"));
+            Files.write(dir.resolve("blank-akta.pdf"), stamp(blankAct(), footer, keywords, "Бланк акта виконаних робіт"));
         }
+    }
+
+    /**
+     * «Бланк акта (PDF)» on /zrazok-akta (iteration-seo-gsc-2026-12): the app's act with nothing filled in — the
+     * same headings, parties, columns, totals and statements as {@link WorkActPdfService}, in the same fonts, with
+     * lines to write on. Drawn here rather than by the generator: the generator prints sums from lines, and an act
+     * with no lines would print «0,00» and «нуль гривень» where a blank has empty lines.
+     */
+    @Test
+    void theBlankActIsTheAppsActWithEveryFieldEmpty() throws Exception {
+        String text = textOf(blankAct());
+        assertThat(text).contains("АКТ № ______ приймання-передачі виконаних робіт")
+                .contains("РНОКПП:").contains("IBAN:").contains("єдиного податку")
+                .contains("І. ВИКОНАНІ РОБОТИ").contains("ІІ. МАТЕРІАЛИ").contains("ІІІ. ДОДАТКОВІ РОБОТИ")
+                .contains("Найменування").contains("Сума")
+                .contains("Разом за актом:").contains("До сплати:").contains("Сума до сплати прописом:")
+                .contains("Роботи виконано в повному обсязі та з належною якістю.")
+                .doesNotContain("0,00").doesNotContain("Майстренко");
+    }
+
+    private byte[] blankAct() throws Exception {
+        String line = "____________________________________________";
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        Document doc = new Document(PageSize.A4, 40, 40, 50, 50);
+        PdfWriter.getInstance(doc, out);
+        doc.open();
+        doc.add(new Paragraph("АКТ № ______ приймання-передачі виконаних робіт", fonts.bold(14)));
+        doc.add(new Paragraph("За договором: № ______ від «___» ____________ 20___ р.", fonts.regular(10)));
+        doc.add(new Paragraph(" "));
+        doc.add(new Paragraph("Дата складання: «___» ____________ 20___ р.", fonts.regular(10)));
+        doc.add(new Paragraph("Роботи виконано в період: з «___» __________ 20___ р. по «___» __________ 20___ р.",
+                fonts.regular(10)));
+        doc.add(new Paragraph("Місце складання: " + line, fonts.regular(10)));
+        Paragraph object = new Paragraph("Об'єкт: " + line + "______", fonts.regular(10));
+        object.setSpacingAfter(8);
+        doc.add(object);
+
+        blankParty(doc, "Виконавець:", List.of(line + "______",
+                "РНОКПП: ______________________",
+                "Адреса: " + line,
+                "IBAN: UA__ ______ ________________________, банк ________________",
+                "Не є платником ПДВ; платник єдиного податку ___-ї групи, ___ %"));
+        blankParty(doc, "Замовник:", List.of(line + "______",
+                "РНОКПП / ЄДРПОУ: ______________________",
+                "Адреса: " + line));
+
+        blankSection(doc, "І. ВИКОНАНІ РОБОТИ", 12);
+        blankSection(doc, "ІІ. МАТЕРІАЛИ (куплені Виконавцем)", 6);
+        blankSection(doc, "ІІІ. ДОДАТКОВІ РОБОТИ (не передбачені кошторисом)", 4);
+
+        PdfPTable totals = new PdfPTable(2);
+        totals.setWidthPercentage(55);
+        totals.setHorizontalAlignment(Element.ALIGN_RIGHT);
+        totals.setSpacingBefore(12);
+        totals.setWidths(new int[]{2, 1});
+        for (String label : List.of("Разом за роботами:", "Разом за матеріалами:", "Разом за актом:",
+                "Зараховано авансів:", "До сплати:")) {
+            blankTotal(totals, label, label.equals("До сплати:"));
+        }
+        doc.add(totals);
+        Paragraph words = new Paragraph("Сума до сплати прописом: " + line + line, fonts.regular(10));
+        words.setSpacingBefore(6);
+        doc.add(words);
+
+        Paragraph agree = new Paragraph("Сторони підтверджують, що зазначені додаткові роботи погоджені Замовником "
+                + "та виконані за його згодою. Підписанням цього Акта Замовник підтверджує їх погодження та приймання.",
+                fonts.regular(9));
+        agree.setSpacingBefore(12);
+        doc.add(agree);
+        Paragraph quality = new Paragraph("Роботи виконано в повному обсязі та з належною якістю. "
+                + "Сторони претензій одна до одної не мають.", fonts.regular(10));
+        quality.setSpacingBefore(12);
+        doc.add(quality);
+
+        PdfPTable signatures = new PdfPTable(2);
+        signatures.setWidthPercentage(100);
+        signatures.setSpacingBefore(30);
+        signatures.addCell(blankSignature("Виконавець:"));
+        signatures.addCell(blankSignature("Замовник:"));
+        doc.add(signatures);
+        doc.close();
+        return out.toByteArray();
+    }
+
+    private void blankParty(Document doc, String title, List<String> lines) throws Exception {
+        Paragraph heading = new Paragraph(title, fonts.bold(10));
+        heading.setSpacingBefore(6);
+        doc.add(heading);
+        for (String l : lines) {
+            Paragraph p = new Paragraph(l, fonts.regular(10));
+            p.setSpacingBefore(3);
+            doc.add(p);
+        }
+    }
+
+    /** The act's own items table (WorkActPdfService.newItemsTable) with {@code rows} empty rows to write in. */
+    private void blankSection(Document doc, String title, int rows) throws Exception {
+        Paragraph heading = new Paragraph(title, fonts.bold(12));
+        heading.setSpacingBefore(10);
+        heading.setSpacingAfter(4);
+        doc.add(heading);
+        PdfPTable table = new PdfPTable(6);
+        table.setWidthPercentage(100);
+        table.setWidths(new float[]{0.6f, 5.4f, 1.1f, 1.2f, 1.6f, 1.8f});
+        for (String h : List.of("№", "Найменування", "Од. вим.", "К-ть", "Ціна", "Сума")) {
+            PdfPCell cell = new PdfPCell(new Phrase(h, fonts.bold(10)));
+            cell.setBackgroundColor(new Color(230, 230, 230));
+            cell.setHorizontalAlignment(Element.ALIGN_CENTER);
+            cell.setPadding(5);
+            table.addCell(cell);
+        }
+        for (int i = 1; i <= rows; i++) {
+            for (int c = 0; c < 6; c++) {
+                PdfPCell cell = new PdfPCell(new Phrase(c == 0 ? String.valueOf(i) : " ", fonts.regular(10)));
+                cell.setHorizontalAlignment(Element.ALIGN_CENTER);
+                cell.setMinimumHeight(20);
+                table.addCell(cell);
+            }
+        }
+        doc.add(table);
+    }
+
+    private void blankTotal(PdfPTable table, String label, boolean emphasize) {
+        Font font = emphasize ? fonts.bold(12) : fonts.regular(11);
+        PdfPCell labelCell = new PdfPCell(new Phrase(label, font));
+        labelCell.setHorizontalAlignment(Element.ALIGN_RIGHT);
+        labelCell.setBorder(0);
+        labelCell.setPadding(5);
+        PdfPCell valueCell = new PdfPCell(new Phrase("______________", font));
+        valueCell.setHorizontalAlignment(Element.ALIGN_RIGHT);
+        valueCell.setBorder(0);
+        valueCell.setPadding(5);
+        table.addCell(labelCell);
+        table.addCell(valueCell);
+    }
+
+    private PdfPCell blankSignature(String label) {
+        PdfPCell cell = new PdfPCell();
+        cell.setBorder(0);
+        cell.setPadding(10);
+        cell.addElement(new Paragraph(label, fonts.regular(10)));
+        cell.addElement(new Paragraph(" ", fonts.regular(10)));
+        cell.addElement(new Paragraph("__________________________", fonts.regular(10)));
+        cell.addElement(new Paragraph("(підпис)          (ПІБ)", fonts.regular(9)));
+        return cell;
     }
 
     // ---- the sample, as entities the generators read (never saved) ----------------------------------------

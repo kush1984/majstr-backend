@@ -186,6 +186,7 @@
             <button class="navlink" data-view="templates">🧩 Шаблони кошторисів</button>
             <button class="navlink" data-view="insights">💡 Від майстрів</button>
             <button class="navlink" data-view="broadcasts">✉️ Розсилки</button>
+            <button class="navlink" data-view="pro">💳 PRO і оплати</button>
             <button class="navlink" data-view="visits">👀 Відвідування</button>
             <button class="navlink" data-view="regions">🗺 Ціни по областях</button>
             <button class="navlink" data-view="reviews">⭐ Відгуки <span id="reviewsUnread" class="badge PRO" hidden></span></button>
@@ -232,21 +233,6 @@
                 <h2>Просять допомогти з налаштуванням</h2>
                 <section class="card">
                     <div id="helpRequests"><p class="muted">Завантаження…</p></div>
-                </section>
-
-                <h2>Інтерес до PRO (painted door)</h2>
-                <section class="card">
-                    <div class="grid" id="upgradeStats">
-                        <div class="stat"><div class="label">Завантаження…</div></div>
-                    </div>
-                    <p class="muted" id="upgradeByTrigger" style="margin-top:8px"></p>
-                    <div id="upgradeLeads" style="margin-top:12px"></div>
-                </section>
-
-                <h2>Впирались у ліміт — напиши їм</h2>
-                <section class="card">
-                    <div id="upgradeFunnel"><p class="muted">Завантаження…</p></div>
-                    <div id="warmMasters" style="margin-top:12px"></div>
                 </section>
 
                 <h2>Зростання — реєстрації за день</h2>
@@ -322,6 +308,24 @@
             </section>
 
             <!-- ===== VISITS (anonymous, V187) ===== -->
+            <section id="view-pro" class="view" hidden>
+                <h1>PRO і оплати</h1>
+                <p class="muted">Хто натискав PRO-кнопки, де вони в застосунку і чи дійшло до оплати. Лише майстри, без адмінів.</p>
+
+                <h2>Від кнопки до оплати</h2>
+                <section class="card">
+                    <div class="grid" id="upgradeStats">
+                        <div class="stat"><div class="label">Завантаження…</div></div>
+                    </div>
+                    <div id="upgradeFunnel" style="margin-top:12px"><p class="muted">Завантаження…</p></div>
+                </section>
+
+                <h2>Впирались у ліміт — напиши їм</h2>
+                <section class="card">
+                    <div id="warmMasters"><p class="muted">Завантаження…</p></div>
+                </section>
+            </section>
+
             <section id="view-visits" class="view" hidden>
                 <h1>Відвідування сайту</h1>
                 <p class="muted">Анонімно: без IP-адрес і cookie. Відвідувач — це один браузер за один день,
@@ -756,6 +760,7 @@
         if (name === 'insights' && !insightsLoaded) { insightsLoaded = true; loadInsights(); }
         if (name === 'broadcasts' && !broadcastsLoaded) { broadcastsLoaded = true; loadBroadcasts(); }
         if (name === 'visits' && !visitsLoaded) { visitsLoaded = true; loadVisits(); }
+        if (name === 'pro') { loadUpgradeInterest(); loadWarmMasters(); }
         if (name === 'reviews') loadReviews();
         if (name === 'regions') loadRegions();
     }
@@ -984,7 +989,7 @@
                 <td class="hide-mobile">${r.pdfMade ?? 0}</td>
                 <td class="hide-mobile">${r.handedToClient ?? r.shared}</td>
                 <td>${ratio(r.withSigned, r.registered)}</td>
-                <td class="hide-mobile">${r.proClicks} / ${r.proInterested}</td>
+                <td class="hide-mobile">${r.proClicks}</td>
             </tr>`;
         };
         box.innerHTML =
@@ -998,24 +1003,14 @@
                 <th class="hide-mobile" title="Сформували PDF у застосунку (з 09.11.2026)">PDF</th>
                 <th class="hide-mobile" title="Поділились або сформували PDF — кожен майстер один раз">Пос./PDF</th>
                 <th title="Дійшли до підписаного кошторису — головна цифра каналу">% до підпису</th>
-                <th class="hide-mobile" title="PRO-кліки / PRO-заявки">PRO</th>
+                <th class="hide-mobile" title="Майстрів, що натискали PRO-кнопку">PRO</th>
             </tr></thead><tbody>`
             + rows.map(line).join('')
             + `</tbody></table>`
-            + utmTable(data.utm || [], threshold)
-            + channelTable('Звідки прийшли — сайт, що дав посилання', 'Сайт', 'без реферера',
-                data.referrers || [], threshold)
             + channelTable('Перша сторінка — куди потрапили спочатку', 'Сторінка', 'невідомо',
                 data.entryPages || [], threshold)
             + `<p class="muted" style="margin-top:8px">Лише кількості — грошовий рев-шер додамо, коли підключимо облік платних підписок.
                На малих числах порівнюй лише джерела з ${threshold}+ реєстраціями.</p>`;
-    }
-
-    // UTM — це КАНАЛ (TikTok, Telegram, стаття), окремо від ?ref=, який є ПАРТНЕРОМ. Порожня мітка
-    // (null, і при non_null-серіалізації поле просто відсутнє) — це реальний рядок «без UTM»,
-    // а не пропуск: більшість майстрів приходять без міток.
-    function utmTable(utm, threshold) {
-        return channelTable('UTM-мітки — канал заходу', 'utm_source', 'без UTM', utm, threshold);
     }
 
     // One first-touch column (UTM, referrer host V178, entry page V178): registrations → «% до
@@ -1038,28 +1033,35 @@
         const u = await resp.json();
         const stat = (label, n, sub) => `<div class="stat"><div class="label">${label}</div><div class="value">${n}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>`;
         document.getElementById('upgradeStats').innerHTML =
-            stat('Унікальних натиснули', u.uniqueClickers, 'ширина попиту') +
-            stat('Усього кліків', u.totalClicks, 'інтенсивність/фрустрація') +
-            stat('Подали заявку', u.interested, 'теплі ліди');
-        const byTrigger = (u.byTrigger || []).map(t => `${escapeHtml(t.trigger)}: ${t.count}`).join(' · ');
-        document.getElementById('upgradeByTrigger').textContent = byTrigger ? 'За тригером — ' + byTrigger : '';
-        const fmt = iso => iso ? dateFormat.format(new Date(iso)) : '—';
-        const leads = u.leads || [];
-        document.getElementById('upgradeLeads').innerHTML = leads.length === 0
-            ? '<p class="muted">Ще немає заявок.</p>'
-            : `<h2 style="text-transform:none; letter-spacing:0;">Теплі ліди — кому подзвонити</h2>
-               <table><thead><tr><th>Email</th><th class="hide-mobile">Ім'я</th><th>Що потрібно</th><th>Дата</th></tr></thead><tbody>`
-              + leads.map(l => `<tr><td>${escapeHtml(l.email)}</td><td class="hide-mobile">${escapeHtml(l.fullName)}</td><td>${l.reason ? escapeHtml(l.reason) : '<span class="muted">—</span>'}</td><td class="muted">${fmt(l.createdAt)}</td></tr>`).join('')
-              + `</tbody></table>`;
+            stat('Майстрів натискали', u.uniqueClickers, 'хоч одну PRO-кнопку') +
+            stat('Усього натискань', u.totalClicks, 'за весь час');
     }
 
     // «Впирались у ліміт — напиши їм»: per trigger, PRO button → monobank invoice → paid (a payment goes to
     // the master's last click within 2 h before its invoice), then who to write to — never-paid and recently
     // seen first. The phone is users.phone only; the number shared with the bot stays out (owner, V226).
     let warmRows = [];
+    // What each PRO button is, in the app's words. A code not listed shows as it is.
+    const TRIGGER_LABEL = {
+        OBJECT_LIMIT: 'Ліміт обʼєктів («Ще обʼєкт», «Новий обʼєкт» після 2-го)',
+        ESTIMATE_LIMIT: 'Ліміт кошторисів на обʼєкті',
+        READ_ONLY_OBJECT: 'Обʼєкт «лише перегляд» → «Розблокувати»',
+        PHOTO_LIMIT: 'Ліміт фото на обʼєкті',
+        OFFLINE_LIMIT: 'Ліміт офлайн-створення',
+        PROFILE: 'Профіль → «Оновити до PRO»',
+        PROFILE_OBJECT: 'Профіль → «Купити обʼєкт разово»',
+        OBJECT_PROFIT: 'Гроші й прибуток обʼєкта',
+        RECEIPT_IMPORT: 'Чеки фото → розпізнати (ШІ)',
+        SKETCH_IMPORT: 'Заміри → «Розпізнати ескіз» (ШІ)',
+        MEASUREMENTS: 'Заміри обʼєкта',
+        ESTIMATE_IMPORT: 'Імпорт кошторису з Excel / фото',
+        REGIONAL_PRICES: 'Ціни по областях',
+        NONE: 'без кнопки (оплатив сам, напряму)',
+    };
+    const triggerLabel = code => TRIGGER_LABEL[code] || code;
     // Every cell quoted, inner quotes doubled: a name with a comma or a quote stays one cell.
     const csvCell = v => '"' + String(v ?? '').split('"').join('""') + '"';
-    const triggersText = m => Object.entries(m || {}).map(([k, n]) => k + ' ×' + n).join(', ');
+    const triggersText = m => Object.entries(m || {}).map(([k, n]) => triggerLabel(k) + ' ×' + n).join('; ');
 
     async function loadWarmMasters() {
         const resp = await api('/admin/metrics/warm-masters');
@@ -1069,8 +1071,8 @@
         document.getElementById('upgradeFunnel').innerHTML = funnel.length === 0
             ? '<p class="muted">Ще ніхто не натискав.</p>'
             : `<p class="muted" style="margin:0 0 8px">Від кнопки до оплати, за весь час. «Відкрили оплату» = створено рахунок monobank протягом 2 год після натискання; «email не підтв.» — серед тих, хто натискав (без підтвердженого email оплату не відкрити).</p>
-               <table><thead><tr><th>Тригер</th><th>Кліків</th><th>Майстрів</th><th>Email не підтв.</th><th>Відкрили оплату</th><th>Оплатили</th></tr></thead><tbody>`
-              + funnel.map(f => `<tr><td>${f.trigger === 'NONE' ? '<span class="muted">без кнопки</span>' : escapeHtml(f.trigger)}</td><td>${f.clicks}</td><td>${f.masters}</td><td>${f.unverifiedNow}</td><td>${f.openedInvoice}</td><td><b>${f.paid}</b></td></tr>`).join('')
+               <table><thead><tr><th>Кнопка</th><th>Кліків</th><th>Майстрів</th><th>Email не підтв.</th><th>Відкрили оплату</th><th>Оплатили</th></tr></thead><tbody>`
+              + funnel.map(f => `<tr><td>${f.trigger === 'NONE' ? '<span class="muted">' + triggerLabel('NONE') + '</span>' : escapeHtml(triggerLabel(f.trigger))}</td><td>${f.clicks}</td><td>${f.masters}</td><td>${f.unverifiedNow}</td><td>${f.openedInvoice}</td><td><b>${f.paid}</b></td></tr>`).join('')
               + `</tbody></table>`;
         warmRows = r.masters || [];
         const fmt = iso => iso ? dateFormat.format(new Date(iso)) : '—';
@@ -1079,14 +1081,14 @@
             ? '<p class="muted">Ще ніхто не впирався в ліміт.</p>'
             : `<p class="muted" style="margin:0 0 8px">Натискав PRO на ліміті (обʼєкти, кошториси, фото, офлайн, «лише перегляд») або будь-яку PRO-кнопку 3+ рази. Спершу ті, хто не платив і заходив нещодавно. Усього: <b>${warmRows.length}</b>
                &nbsp;<button type="button" id="warmCopy">Скопіювати список</button> <span id="warmCopied" class="muted"></span></p>
-               <table><thead><tr><th>Майстер</th><th>Телефон</th><th>План</th><th class="hide-mobile">Джерело</th><th>Обʼєкти / кошт. / підп.</th><th>На ліміті</th><th class="hide-mobile">Тригери</th><th>Заходив</th><th>Платив</th></tr></thead><tbody>`
+               <table><thead><tr><th>Майстер</th><th>Телефон</th><th>План</th><th class="hide-mobile">Джерело</th><th>Обʼєкти / кошт. / підп.</th><th title="Натискань на кнопках ліміту з усіх його натискань PRO">Ліміт / усього</th><th class="hide-mobile">Які кнопки й скільки разів</th><th>Заходив</th><th>Платив</th></tr></thead><tbody>`
               + warmRows.map(m => `<tr>
                     <td><a href="#" class="warm-link" data-user="${m.userId}">${escapeHtml(m.fullName || '—')}</a><br><a href="mailto:${encodeURIComponent(m.email)}" class="muted">${escapeHtml(m.email)}</a></td>
                     <td>${m.phone ? '<a href="tel:' + encodeURIComponent(m.phone) + '">' + escapeHtml(m.phone) + '</a>' : '<span class="muted">—</span>'}</td>
                     <td><span class="badge ${escapeHtml(m.plan)}">${escapeHtml(m.plan)}</span></td>
                     <td class="hide-mobile">${escapeHtml(m.source)}</td>
                     <td>${m.objects} / ${m.estimates} / ${m.signedEstimates}</td>
-                    <td>${m.limitClicks}<span class="muted"> з ${m.totalClicks}</span></td>
+                    <td title="${m.limitClicks} натискань на ліміті з ${m.totalClicks} натискань PRO">${m.limitClicks}<span class="muted"> з ${m.totalClicks}</span></td>
                     <td class="hide-mobile muted">${escapeHtml(triggersText(m.clicksByTrigger))}</td>
                     <td class="muted">${fmt(m.lastActiveAt)}</td>
                     <td>${m.everPaid ? '✅' : '—'}</td>
@@ -1210,8 +1212,7 @@
                 <tr><td>Позицій у каталозі</td><td>${d.catalogItemsCount}</td></tr>
                 <tr><td>Завантажив лого</td><td>${yn(d.hasLogo)}</td></tr>
                 <tr><td>Останній кошторис</td><td>${fmt(d.lastEstimateCreatedAt)}</td></tr>
-                <tr><td>Кліків «Апгрейд»</td><td>${d.upgrade.clicks} <span class="muted">${d.upgrade.clicks > 0 ? '(останній ' + fmt(d.upgrade.lastClickAt) + ')' : ''}</span></td></tr>
-                <tr><td>Подав заявку на PRO</td><td>${yn(d.upgrade.interested)}${d.upgrade.interested && d.upgrade.interestReason ? ' <span class="muted">— ' + escapeHtml(d.upgrade.interestReason) + '</span>' : ''}</td></tr>
+                <tr><td>Натискань PRO</td><td>${d.upgrade.clicks} <span class="muted">${d.upgrade.clicks > 0 ? '(останній ' + fmt(d.upgrade.lastClickAt) + ')' : ''}</span></td></tr>
                 <tr><td>Автопродовження</td><td>${d.autoRenew ? '✅ увімкнено' : '❌ вимкнено'}${d.cardMask ? ' <span class="muted">· картка ' + escapeHtml(d.cardMask) + '</span>' : ''}${d.planExpiresAt ? ' <span class="muted">· PRO до ' + fmt(d.planExpiresAt) + '</span>' : ''}</td></tr>
                 <tr><td>Останнє автосписання</td><td>${d.lastAutoRenewStatus ? escapeHtml(d.lastAutoRenewStatus) + ' <span class="muted">(' + fmt(d.lastAutoRenewAt) + ')</span>' : '<span class="muted">—</span>'}</td></tr>
                 <tr><td>Пробний PRO</td><td>${d.trialStartedAt ? '✅ активував <span class="muted">(' + fmt(d.trialStartedAt) + ')</span>' : '<span class="muted">— не користувався</span>'}</td></tr>
@@ -1415,7 +1416,8 @@
                 interaction: { mode: 'index', intersect: false },
                 scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
                 // A bare «Реєстрації: 4» says nothing: the tooltip lists who signed up and where from.
-                plugins: { tooltip: { callbacks: { afterBody: items => signupLines(days[items[0].dataIndex]) } } }
+                plugins: { tooltip: { callbacks: { afterBody: items => sourceLines(days[items[0].dataIndex])
+                    .concat(signupLines(days[items[0].dataIndex])) } } }
             }
         });
 
@@ -1457,12 +1459,25 @@
         return touch + (s.google ? ' · Google' : '');
     }
 
+    // The day's visitors by where they came from (VisitStatsResponse.DaySource), named as a sign-up's touch is.
+    function sourceLines(day) {
+        const list = (day && day.sources) || [];
+        if (list.length === 0) return [];
+        const name = s => s.kind === 'UTM' ? 'UTM ' + s.value
+            : s.kind === 'REFERRER' ? s.value
+            : s.kind === 'ENTRY' ? 'прямо на ' + s.value : 'джерело невідоме';
+        const shown = list.slice(0, 8).map(s => '◦ ' + name(s) + ' — ' + s.visitors);
+        const rest = list.slice(8).reduce((n, s) => n + s.visitors, 0);
+        if (rest > 0) shown.push('◦ інші — ' + rest);
+        return ['', 'Відвідувачі звідки:'].concat(shown);
+    }
+
     function signupLines(day) {
         const list = (day && day.signups) || [];
         if (list.length === 0) return [];
         const shown = list.slice(0, 12).map(s => '• ' + s.email + ' — ' + signupSource(s));
         if (list.length > shown.length) shown.push(`…і ще ${list.length - shown.length}`);
-        return [''].concat(shown);
+        return ['', 'Реєстрації:'].concat(shown);
     }
 
     function visitChannels(title, column, nullLabel, rows) {
@@ -2517,8 +2532,6 @@
             await loadBySource();
             await loadHelpRequests();
             await loadReviews(); // the unread count on the «Відгуки» menu item
-            await loadUpgradeInterest();
-            await loadWarmMasters();
             await loadGrowth();
             await loadUsers();
         } catch (e) {

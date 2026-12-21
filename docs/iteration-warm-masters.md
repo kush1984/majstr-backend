@@ -97,3 +97,29 @@ abandoned, too late, unverified); 401 anonymous / 403 USER / 200 ADMIN, and the 
 - A trigger is the client's free text (`/api/upgrade/click`): the SQL blanks a comma in it before packing,
   the admin escapes it.
 - `/admin/` locally is a 404 — the page is `/admin/index.html`.
+
+## Round 2 (owner, 2026-12-21): A–D built, the PRO blocks get their own panel (backend + PWA 1.115.0)
+
+- **Admin:** «Інтерес до PRO» and «Впирались у ліміт — напиши їм» left the dashboard for their own menu item
+  «💳 PRO і оплати» (loaded when opened). Button codes in words (`TRIGGER_LABEL`: «Ліміт обʼєктів…», «Заміри →
+  Розпізнати ескіз (ШІ)»…); the column «Ліміт / усього» = taps on limit buttons of all his PRO taps. The dashboard's
+  «За джерелом» lost «UTM-мітки» and «Звідки прийшли» — «Відвідування» shows both. **D:** «Подали заявку», the
+  leads table and the user card's «Подав заявку на PRO» are gone; `upgradeApi.interest` deleted from the PWA. The
+  endpoint and the old rows stay (nothing calls it).
+- **«Відвідування»:** the day's tooltip lists where that day's visitors came from (`VisitStatsResponse.Day.sources`:
+  UTM, else the site, else the page typed in; each visitor-day once by its first row; they add up to visitors),
+  above the day's sign-ups.
+- **A:** `UpgradeIntentModal` asks the server about the email when it opens (`useEmailGate`); unverified → «Спершу
+  підтвердіть email» + «Надіслати лист» instead of the tariffs. The purchase is kept 3 days
+  (`pendingPurchase.ts`: mode, trigger, object, path); `PendingPurchaseHost` (App) reopens the same sheet once the
+  server says verified — on returning to the app; `VerifyEmailPage` sends a signed-in master back to the path.
+  The profile no longer checks the email itself.
+- **B:** `trigger` prop: the PRO tab opens with the line of the button he tapped (`purchase.why.<TRIGGER>`, uk + en;
+  PROFILE has none); the pay button says the sum of the picked period («Оплатити 299 ₴ / 1494 ₴ / 2748 ₴»).
+- **C:** at the estimate cap `ReadOnlyObjectBanner reason="estimates"` — «…Без обмежень — цей обʼєкт разово за
+  149 ₴ або PRO», «Зняти ліміт →» opens the choice on «Один обʼєкт» for THIS object (a bought credit unlocks at
+  once). Backend: `requireUnlockable` / `unlock` now refuse only what 149 ₴ would change nothing for — already paid,
+  the sample, or a plan without per-object caps (PRO); a writable FREE object is accepted (was: view-only only).
+- Tests: `ReadOnlyObjectsIntegrationTest` (estimate cap bought out, never twice, never on PRO),
+  `SiteVisitIntegrationTest` (day sources add up), `pendingPurchase.test.tsx`, `UpgradeIntentModal.test.tsx`.
+  375 / 1536 px: the letter step, the banner, the choice with the line and the price, the admin panel, the tooltip.

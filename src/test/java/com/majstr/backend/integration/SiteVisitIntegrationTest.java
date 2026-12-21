@@ -145,6 +145,11 @@ class SiteVisitIntegrationTest extends IntegrationTestBase {
             // The chart's tooltip names who signed up that day and where he came from.
             assertThat(d.signups()).hasSize((int) d.registered());
             assertThat(d.signups()).contains(new VisitStatsResponse.Signup(email, null, null, host, null, false));
+            // …and where that day's visitors came from: by each visitor-day's first row, adding up to visitors.
+            assertThat(d.sources()).contains(new VisitStatsResponse.DaySource("REFERRER", host, 3));
+            assertThat(d.sources()).extracting(VisitStatsResponse.DaySource::value).doesNotContain(later);
+            assertThat(d.sources().stream().mapToLong(VisitStatsResponse.DaySource::visitors).sum())
+                    .isEqualTo(d.visitors());
         });
         assertThat(stats.sawRegister()).isGreaterThanOrEqualTo(1);
         assertThat(stats.startedRegister()).isGreaterThanOrEqualTo(1);

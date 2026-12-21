@@ -18,6 +18,7 @@ import com.majstr.backend.exception.ResourceNotFoundException;
 import com.majstr.backend.feature.Limit;
 import com.majstr.backend.feature.LimitService;
 import com.majstr.backend.feature.ObjectWriteGuard;
+import com.majstr.backend.feature.PlanConfig;
 import com.majstr.backend.repository.PhotoMarkupRepository;
 import com.majstr.backend.repository.SignedDocumentRepository;
 import com.majstr.backend.repository.ProjectMessageRepository;
@@ -288,26 +289,28 @@ public class ProjectService {
     }
 
     /**
-     * The object checkout may carry «unlock THIS object» only for one of his objects that is view-only
-     * now (iteration-read-only-objects) — checked before he pays, so 149 ₴ is never spent on nothing.
+     * The object checkout may carry «pay for THIS object» only for one of his objects the payment changes
+     * something for — checked before he pays, so 149 ₴ is never spent on nothing. A view-only object
+     * becomes writable (iteration-read-only-objects); a writable one on FREE loses its per-object caps, the
+     * estimate cap first (iteration-warm-masters, C: «Тільки цей обʼєкт» at the estimate limit).
      */
     @Transactional(readOnly = true)
     public void requireUnlockable(UUID id, UUID ownerId) {
-        requireLocked(loadOwned(id, ownerId));
+        requireUnpaidCapped(loadOwned(id, ownerId));
     }
 
     /**
-     * Spend one bought object credit (V214) on an EXISTING view-only object: it becomes a paid object
-     * for good — writable on FREE, PRO's per-object caps, the logo. The user row is locked first, the
-     * same lock {@code LimitService.reserveProjectSlot} spends a credit under, so one credit is never
-     * spent twice. A writable object is refused rather than charged.
+     * Spend one bought object credit (V214) on an EXISTING object: it becomes a paid object for good —
+     * writable on FREE, PRO's per-object caps, the logo. The user row is locked first, the same lock
+     * {@code LimitService.reserveProjectSlot} spends a credit under, so one credit is never spent twice.
+     * An object the payment would change nothing for is refused rather than charged.
      */
     @Transactional
     public ProjectResponse unlock(UUID id, UUID ownerId) {
         User owner = userRepository.findByIdForUpdate(ownerId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + ownerId));
         Project project = loadOwned(id, ownerId);
-        requireLocked(project);
+        requireUnpaidCapped(project);
         if (owner.getObjectCredits() <= 0) {
             throw new ObjectUnlockException("error.object.unlock.no-credit", "NO_OBJECT_CREDIT");
         }
@@ -316,8 +319,10 @@ public class ProjectService {
         return withSummary(project);
     }
 
-    private void requireLocked(Project project) {
-        if (objectWriteGuard.isWritable(project)) {
+    /** Already paid, the training sample, or a plan with no per-object caps: 149 ₴ would buy nothing. */
+    private void requireUnpaidCapped(Project project) {
+        boolean capped = PlanConfig.limit(project.getOwner().getPlan(), Limit.MAX_ESTIMATES_PER_PROJECT) >= 0;
+        if (project.getPaidAt() != null || project.isSample() || !capped) {
             throw new ObjectUnlockException("error.object.unlock.not-locked", "OBJECT_NOT_LOCKED");
         }
     }

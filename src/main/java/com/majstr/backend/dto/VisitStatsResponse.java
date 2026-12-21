@@ -62,8 +62,17 @@ public record VisitStatsResponse(
 
     public record Slot(int slot, long visitors) {}
 
-    /** {@code signups} are that day's {@code registered}, oldest first, for the chart's tooltip. */
-    public record Day(LocalDate day, long pageviews, long visitors, long registered, List<Signup> signups) {}
+    /**
+     * {@code signups} are that day's {@code registered}, oldest first, for the chart's tooltip; {@code sources}
+     * are that day's {@code visitors} by where they came from (each visitor-day once, by its first row, the
+     * busiest first) — a UTM source when the link had one, else the referring site, else the page they typed in
+     * ({@code value} null = nothing known). They add up to {@code visitors}.
+     */
+    public record Day(LocalDate day, long pageviews, long visitors, long registered, List<Signup> signups,
+                      List<DaySource> sources) {}
+
+    /** {@code kind}: {@code UTM}, {@code REFERRER}, {@code ENTRY} or {@code NONE}. */
+    public record DaySource(String kind, String value, long visitors) {}
 
     /** One master who signed up, with the first touch he registered with (null = not recorded). */
     public record Signup(String email, String utmSource, String utmCampaign, String referrerHost,
