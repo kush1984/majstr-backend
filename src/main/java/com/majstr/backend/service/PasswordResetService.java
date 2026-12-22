@@ -80,6 +80,7 @@ public class PasswordResetService {
         }
         User user = token.getUser();
         user.setPasswordHash(passwordEncoder.encode(newPassword));
+        user.setPasswordSet(true);
         token.setUsedAt(Instant.now());
         // Whole seconds, as a JWT's iat is: a token issued by the login right after this must pass.
         user.setTokensValidAfter(Instant.now().truncatedTo(ChronoUnit.SECONDS));

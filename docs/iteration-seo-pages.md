@@ -94,6 +94,19 @@ klimat, metalokonstruktsii. Title «Кошторис <…> робіт з тел�
 horizontal scroll. Fixed on the way: the category column read as a separate row on a phone (removed), the samples line
 inside the orange CTA was unreadable (moved below), chips were link-blue.
 
+## Follow-ups found on prod (2026-12-22, PWA 1.116.0)
+
+- Counts read in Ukrainian: `worksCount` (`Intl.PluralRules('uk')`, the CLDR rules i18next uses) — «241 робота»,
+  «182 роботи», «30 робіт»; tested on 1/2/5/11/21/22/182/241 and on every page's printed counts.
+- The home page's STATIC copy in `index.html` (what a crawler and a no-JS client read before React mounts) still
+  had the old badge and H1 — now «Кошторис онлайн для клієнта за 5 хвилин — просто на об'єкті», and it links
+  `/programa-dlya-koshtorysu` and all eleven trade pages (the rendered landing already had them as plain `<a>` in
+  the footer). `tradePages.test.ts` reads the static copy.
+- /koshtorys/dveri-vikna and /koshtorys/klimat had no bundle and were thin (~400 words): a `TradePage.example`
+  («Приклад: …», library names resolved by `seo:trade-snapshot`, which fails on a name the library lacks) and 2–3
+  trade questions each (FAQ = JSON-LD) — now ~560 / ~610 words, like the rest.
+- `redirects.test.ts` read `_headers` without folding CRLF — red on a Windows checkout only.
+
 ## Gotchas
 
 - `scripts/*.ts` run under plain node: no `@/` alias in anything they import (`tradePageHtml.ts` imports

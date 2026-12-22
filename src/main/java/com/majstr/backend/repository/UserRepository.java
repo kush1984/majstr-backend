@@ -28,6 +28,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     Optional<User> findByGoogleSub(String googleSub);
 
+    Optional<User> findByTelegramId(Long telegramId);
+
     /** The admin's setup-call list (V191): open calls first, then newest first. */
     @Query("""
             SELECT u FROM User u WHERE u.helpRequestedAt IS NOT NULL

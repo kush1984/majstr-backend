@@ -1015,6 +1015,8 @@ one-line summary — keep the item in the file as a record.
   unsubscribe link in each. The policy does not mention them yet — add a line (what, how often, how to opt out).
 - **Update (2026-10-31):** the Telegram bot (majster-bot, V211) — messages to it are stored by Telegram on its
   servers and by us as `inbox_entry.raw_text`; the policy needs a line on both, and on deleting them.
+- **Update (2026-12-22):** «Увійти через Telegram» (V244) — the policy now names the Telegram id, name and username
+  we keep (no photo) and the bot's chat when he allowed it to write.
 
 ### English translation of the privacy policy texts
 - **Status:** OPEN
@@ -1076,6 +1078,16 @@ one-line summary — keep the item in the file as a record.
 - **Resolution:** Privacy-policy iteration — `AppLayout` shows a one-time
   non-dismissable `PrivacyConsentModal` when `me.consentedToPrivacyAt == null`; agreeing
   calls `POST /api/profile/consent` and stamps it. New users are stamped at register.
+
+### «Увійти через Telegram» — real phones before switching it on
+- **Status:** OPEN
+- **Since:** 2026-12-22 ([iteration-telegram-login.md](iteration-telegram-login.md))
+- **Context:** shipped and switched on 2026-12-22 (PWA 1.116.0) — the phones are checked on the live site.
+  Telegram's docs say nothing about in-app browsers or an installed PWA; the sign-in needs the starting tab's
+  sessionStorage when Telegram sends it back.
+- **Notes / options:** fill the iteration doc's phone table (Android Chrome, iPhone Safari, installed PWA on both,
+  Facebook / Instagram / TikTok / Telegram in-app); hide the button where it fails, as Google's. Confirm whether
+  the ID token carries `nonce` (checked only when present). Then switch on and add the «Що нового» point.
 
 ### Multi-factor auth / OAuth providers
 - **Status:** DEFERRED

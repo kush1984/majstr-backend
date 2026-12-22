@@ -100,6 +100,27 @@ public class TelegramLinkService {
         return Optional.of(userId);
     }
 
+    /**
+     * «Увійти через Telegram» with the bot allowed to write (V244): the bot has just written to him, so his
+     * private chat — whose id IS his Telegram id — becomes his, notifications on, as after «Підключити».
+     * A chat another account already holds stays where it is.
+     */
+    @Transactional
+    public boolean bindAfterLogin(UUID userId, long chatId, String username) {
+        Optional<TelegramLink> holder = linkRepository.findByChatId(chatId);
+        if (holder.isPresent() && !holder.get().getUserId().equals(userId)) {
+            return false;
+        }
+        if (holder.isEmpty()) {
+            linkRepository.findById(userId).ifPresent(linkRepository::delete);
+            linkRepository.flush();
+            linkRepository.save(TelegramLink.builder()
+                    .userId(userId).chatId(chatId).username(username).linkedAt(Instant.now()).build());
+        }
+        userRepository.findById(userId).ifPresent(u -> u.setTelegramNotify(true));
+        return true;
+    }
+
     @Transactional(readOnly = true)
     public Optional<UUID> userForChat(long chatId) {
         return linkRepository.findByChatId(chatId).map(TelegramLink::getUserId);

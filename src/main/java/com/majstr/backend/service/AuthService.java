@@ -1,5 +1,7 @@
 package com.majstr.backend.service;
 
+import com.majstr.backend.dto.TelegramSignupRequest;
+import com.majstr.backend.exception.TelegramLoginException;
 import com.majstr.backend.dto.AuthResponse;
 import com.majstr.backend.dto.GoogleSignInRequest;
 import com.majstr.backend.dto.LoginRequest;
@@ -161,6 +163,7 @@ public class AuthService {
         }
         if (!user.isEmailVerified()) {
             user.setPasswordHash(unusablePassword);
+            user.setPasswordSet(false);
             // Whole seconds, as a JWT's iat is: the token issued right after this must pass.
             user.setTokensValidAfter(Instant.now().truncatedTo(ChronoUnit.SECONDS));
             refreshTokenRepository.revokeAllForUser(user.getId());
@@ -183,6 +186,7 @@ public class AuthService {
                 .email(id.email())
                 .emailCanonical(canonical)
                 .passwordHash(passwordHash)
+                .passwordSet(false)
                 .googleSub(id.sub())
                 .emailVerified(true)
                 .fullName(trimToNull(id.name()))
@@ -199,6 +203,47 @@ public class AuthService {
                 .build());
         catalogTemplateService.seedForUser(user);
         return issueTokens(user);
+    }
+
+    /**
+     * A new master after «Увійти через Telegram» (V244): the email he typed (unverified — the same letter as a
+     * registration asks him to confirm it), no password of his own, the name Telegram sent. An email that
+     * already has an account is refused, never linked: Telegram does not prove a mailbox.
+     */
+    AuthResponse createTelegramAccount(TelegramSignupRequest req, String email, long telegramId, String name,
+                                       String username, String unusablePassword) {
+        String canonical = emailPolicyService.canonicalize(email);
+        userRepository.lockCanonicalEmail(canonical);
+        if (userRepository.existsByEmailIgnoreCase(email) || userRepository.existsByEmailCanonical(canonical)) {
+            throw new TelegramLoginException("error.telegram-login.email-taken", "TELEGRAM_EMAIL_TAKEN", true);
+        }
+        if (userRepository.findByTelegramId(telegramId).isPresent()) {
+            // Signed up a second time from another tab while the first was waiting for its email.
+            throw new TelegramLoginException("error.telegram-login.expired", "TELEGRAM_LOGIN_EXPIRED", false);
+        }
+        ReferralService.Attribution attribution = referralService.resolve(req.ref(), req.promoCode());
+        User user = userRepository.save(User.builder()
+                .email(email)
+                .emailCanonical(canonical)
+                .passwordHash(unusablePassword)
+                .passwordSet(false)
+                .telegramId(telegramId)
+                .telegramUsername(username)
+                .fullName(trimToNull(name))
+                .trades(new LinkedHashSet<>())
+                .consentedToPrivacyAt(Instant.now())
+                .referralSource(attribution.source())
+                .referredByUserId(attribution.referredByUserId())
+                .utmSource(trimToNull(req.utmSource()))
+                .utmMedium(trimToNull(req.utmMedium()))
+                .utmCampaign(trimToNull(req.utmCampaign()))
+                .firstReferrerHost(FirstTouch.host(req.referrerHost()))
+                .firstEntryPath(FirstTouch.path(req.entryPath()))
+                .referralCode(referralService.generateUniqueCode())
+                .build());
+        catalogTemplateService.seedForUser(user);
+        emailVerificationService.issueAndSend(user);
+        return issueTokens(user).withNewAccount(true);
     }
 
     private String dummyHash() {
@@ -277,7 +322,8 @@ public class AuthService {
         refreshTokenService.revoke(refreshToken);
     }
 
-    private AuthResponse issueTokens(User user) {
+    /** Package-private: {@link TelegramLoginService} opens an account the same way. */
+    AuthResponse issueTokens(User user) {
         String access = jwtService.generateAccessToken(user.getId(), user.getEmail());
         String refresh = refreshTokenService.issue(user);
         // A brand-new registration has no custom trades yet; login/refresh reuse this helper too,

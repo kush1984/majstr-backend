@@ -13,7 +13,7 @@ title — read the twin before changing what a bullet guards); per-area narrativ
 - **Stack pinned:** Spring Boot 4 / Java 21 / PostgreSQL 17 + Flyway / Jackson 3 (`tools.jackson.*`). Don't bump without reason.
 - **Secrets from env only** (`JWT_SECRET` has no default). **English only** in code, comments, SQL, docs.
 - **Layering** `controller → service → repository`; controllers return DTOs; `passwordHash` never leaves.
-- **Schema = Flyway only** (`ddl-auto: validate`). New `V<N>__…sql`, **latest is V243** (V183, V185 skipped);
+- **Schema = Flyway only** (`ddl-auto: validate`). New `V<N>__…sql`, **latest is V244** (V183, V185 skipped);
   never edit an applied migration; a self-check `RAISE EXCEPTION`s only about its own work, else `WARNING`.
 - **Tests + green `./gradlew build` before any push** (Claude runs it; Docker must be up). Controller tests =
   Mockito standalone; DB/filters = `…IntegrationTest` on Testcontainers.
@@ -38,6 +38,7 @@ One line per invariant; the reasoning is in the twin in docs/architecture-index-
 
 - **Auth flow** — register/login/refresh/logout/me; `LoginRateLimitFilter` precedes `JwtAuthenticationFilter`.
 - **Google sign-in (V210)** — `google_sub`, else LINKS the email (unverified ⇒ password+sessions dropped).
+- **Telegram sign-in (V244, iteration-telegram-login)** — Telegram's OIDC; the account is `users.telegram_id` (the token's `id`, NOT `sub`) or the bot chat with that id; the code is finished only with the starting tab's secret (`telegram_login_request`, one-time); a new master gives an email — an email with an account is never linked; `password_set` false ⇒ Telegram may not be unlinked while it is the only way in; bot allowed ⇒ chat linked after sign-in.
 - **FREE object cap counts LIFETIME creations (V107)** — `users.lifetime_project_count`; `LimitService.reserveProjectSlot` locks + increments, a delete never decrements; `projectsUsed` = lifetime.
 - **Refresh tokens** — hashed at rest (SHA-256), rotated, swept daily; **the PWA must single-flight `/refresh`** or a burst of 401s self-logs-out.
 - **Email verification is soft** — `@Async` fail-soft; email editable only while unverified. `SendReadiness`: the master's own send needs a NAME, our letter also a verified email.

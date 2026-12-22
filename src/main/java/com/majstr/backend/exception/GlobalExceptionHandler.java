@@ -353,6 +353,14 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(body);
     }
 
+    @ExceptionHandler(TelegramLoginException.class)
+    public ResponseEntity<ErrorResponse> handleTelegramLogin(TelegramLoginException ex, HttpServletRequest req) {
+        HttpStatus status = ex.isConflict() ? HttpStatus.CONFLICT : HttpStatus.BAD_REQUEST;
+        ErrorResponse body = ErrorResponse.coded(status.value(), status.getReasonPhrase(), msg(ex.getMessage()),
+                req.getRequestURI(), ex.getCode());
+        return ResponseEntity.status(status).body(body);
+    }
+
     @ExceptionHandler(ObjectUnlockException.class)
     public ResponseEntity<ErrorResponse> handleObjectUnlock(ObjectUnlockException ex, HttpServletRequest req) {
         ErrorResponse body = ErrorResponse.coded(HttpStatus.CONFLICT.value(),

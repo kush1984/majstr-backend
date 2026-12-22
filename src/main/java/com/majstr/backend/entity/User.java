@@ -309,6 +309,22 @@ public class User {
     @Column(name = "google_sub", length = 255)
     private String googleSub;
 
+    /** The Telegram account this master signs in with (V244): the ID token's numeric {@code id}; null = never. */
+    @Column(name = "telegram_id")
+    private Long telegramId;
+
+    /** Its @username as Telegram sent it at sign-in (V244). The photo is never kept. */
+    @Column(name = "telegram_username", length = 64)
+    private String telegramUsername;
+
+    /**
+     * He knows a password of his own (V244). An account made through Google or Telegram carries a random one
+     * he never sees — then Telegram may not be unlinked while it is his only way in.
+     */
+    @Column(name = "password_set", nullable = false)
+    @Builder.Default
+    private boolean passwordSet = true;
+
     /** The master who invited this one (first-touch via their {@code m-<code>} link
      *  or promo code). Set once at registration, never auto-changed. NULL = not
      *  referred by another master. Drives the referral reward on this user's first

@@ -13,6 +13,12 @@ import com.majstr.backend.exception.TooManyRequestsException;
 import com.majstr.backend.repository.UserRepository;
 import com.majstr.backend.repository.UserTradeRepository;
 import com.majstr.backend.security.ClientIp;
+import com.majstr.backend.dto.TelegramLoginCompleteRequest;
+import com.majstr.backend.dto.TelegramLoginResult;
+import com.majstr.backend.dto.TelegramLoginStartRequest;
+import com.majstr.backend.dto.TelegramLoginStartResponse;
+import com.majstr.backend.dto.TelegramSignupRequest;
+import com.majstr.backend.service.TelegramLoginService;
 import com.majstr.backend.security.UserPrincipal;
 import com.majstr.backend.service.AbuseLimits;
 import com.majstr.backend.service.AuthService;
@@ -51,6 +57,7 @@ public class AuthController {
     private final PasswordResetService passwordResetService;
     private final ForgotPasswordRateLimiter forgotPasswordRateLimiter;
     private final AbuseLimits abuseLimits;
+    private final TelegramLoginService telegramLoginService;
 
     @Operation(summary = "Register a new contractor")
     @PostMapping("/register")
@@ -69,6 +76,27 @@ public class AuthController {
     @PostMapping("/google")
     public ResponseEntity<AuthResponse> google(@Valid @RequestBody GoogleSignInRequest request) {
         return ResponseEntity.ok(authService.signInWithGoogle(request));
+    }
+
+    @Operation(summary = "Start «Увійти через Telegram»: Telegram's sign-in address for this browser tab (404 while not configured)")
+    @PostMapping("/telegram/start")
+    public TelegramLoginStartResponse telegramStart(@Valid @RequestBody TelegramLoginStartRequest request,
+                                                    HttpServletRequest http) {
+        return new TelegramLoginStartResponse(telegramLoginService.start(request.browserHash(), ClientIp.of(http)));
+    }
+
+    @Operation(summary = "Finish «Увійти через Telegram»: his account, or a signup token for the email field")
+    @PostMapping("/telegram/complete")
+    public TelegramLoginResult telegramComplete(@Valid @RequestBody TelegramLoginCompleteRequest request,
+                                                HttpServletRequest http) {
+        return telegramLoginService.complete(request, ClientIp.of(http));
+    }
+
+    @Operation(summary = "A new master after Telegram: the email field creates the account")
+    @PostMapping("/telegram/signup")
+    public ResponseEntity<AuthResponse> telegramSignup(@Valid @RequestBody TelegramSignupRequest request,
+                                                       HttpServletRequest http) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(telegramLoginService.signup(request, ClientIp.of(http)));
     }
 
     @Operation(summary = "Exchange a refresh token for a new access + refresh pair")

@@ -140,6 +140,12 @@ app:
       # The OAuth «Web client ID» from Google Cloud Console. Empty = «Увійти через Google» is off and
       # POST /api/auth/google answers 404. The PWA carries the same id as VITE_GOOGLE_CLIENT_ID.
       client-id: ${GOOGLE_CLIENT_ID:}
+    telegram:
+      # «Увійти через Telegram» (OpenID Connect, V244). The client id is the bot id (TELEGRAM_BOT_TOKEN); the
+      # secret is @BotFather → the bot → Login Widget → Client Secret. Empty = off, the endpoints answer 404.
+      client-secret: ${TELEGRAM_LOGIN_CLIENT_SECRET:}
+      # Must be one of the bot's Allowed URLs in @BotFather, character for character.
+      redirect-uri: ${TELEGRAM_LOGIN_REDIRECT_URI:${APP_URL:https://majstr.pro}/auth/telegram/callback}
   jwt:
     # HS256 requires >= 32 bytes (256 bits). Set via env in all environments.
     secret: ${JWT_SECRET}

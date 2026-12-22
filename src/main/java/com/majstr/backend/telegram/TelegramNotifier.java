@@ -53,6 +53,33 @@ public class TelegramNotifier {
         }
     }
 
+    /**
+     * After «Увійти через Telegram» (V244): the bot says he is in. If Telegram lets it write — he ticked «allow
+     * the bot to message me» — his chat is linked and notifications are on; if not (403), nothing changes and
+     * «Підключити» in the profile works as before. An account that already has its chat is left alone.
+     */
+    @Async("telegramNotifyExecutor")
+    public void welcomeAfterLogin(UUID userId, Long telegramId, String username) {
+        try {
+            if (!props.enabled() || telegramId == null || links.chatFor(userId).isPresent()) {
+                return;
+            }
+            Optional<UUID> holder = links.userForChat(telegramId);
+            if (holder.isPresent() && !holder.get().equals(userId)) {
+                return;
+            }
+            TelegramClient.Delivery delivery = client.deliver(telegramId,
+                    "✅ Ви увійшли в Majstr через Telegram. Сюди приходитимуть сповіщення про ваші обʼєкти — "
+                            + "вимкнути можна в Профілі.", null);
+            if (delivery == TelegramClient.Delivery.SENT) {
+                links.bindAfterLogin(userId, telegramId, username);
+            }
+        } catch (RuntimeException e) {
+            log.warn("Telegram welcome to user {} failed: {}", userId, e.getMessage());
+            BackgroundErrors.capture("telegram-login-welcome", e);
+        }
+    }
+
     /** A link button needs an https URL — Telegram refuses the whole message over a localhost one. */
     private List<List<TelegramClient.Button>> button(String path) {
         String url = url(path);
