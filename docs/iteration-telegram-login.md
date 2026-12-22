@@ -60,6 +60,21 @@ memory), then build way A — Telegram's own OpenID Connect sign-in.
   server-side; the client secret only in env. Rate limit: the login per-IP bucket on all three public doors.
 - Telegram data kept: id, name, username. The photo never (owner). Privacy policy updated (22.12.2026).
 
+## Bug: ERR_FAILED on the return, Android Chrome (2026-12-22, PWA 1.116.3)
+
+Android Chrome with the service worker installed showed Chrome's own «Немає звʼязку із сайтом … ERR_FAILED» on
+`/auth/telegram/callback?code=…&state=…`; desktop fine, nothing in Sentry — the request never left the phone. The
+worker answered the navigation with the app shell; Chrome refuses a navigation answer whose `redirected` flag is set,
+and a shell Workbox fetches from the network when it is missing from its cache IS redirected (Cloudflare answers
+`/index.html` with a 308 to `/`). Fixed three ways:
+- `/^\/auth\//` in `NAVIGATION_DENYLIST` — the return always goes to the network (it needs it anyway); Cloudflare's
+  `_redirects` serves the app document (test: the denylist matches the path with and without its query).
+- Every app-shell answer goes through `withoutRedirectFlag` (`src/lib/swResponse.ts`).
+- The pending secret moved from sessionStorage to localStorage (10 min, cleared on use or expiry): a return that
+  opens in the installed app (WebAPK link capturing) or a new tab is another session of the same browser. The
+  phishing guard holds — a link someone else started still lands in a browser without the secret.
+Not reproduced with remote debugging (no phone attached); confirm on the phone after the deploy.
+
 ## Real phones — to do before switching it on
 
 | Where | Result | Note |
