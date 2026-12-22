@@ -52,7 +52,8 @@ class SketchImportServiceTest {
     @Mock private FeatureGuard featureGuard;
     @Mock private UserRepository userRepository;
     @Mock private ProjectService projectService;
-    @Mock private JsonExtractor extractor;
+    // The flows call requestReply (a default method, per-call accounting) — it must reach the stubbed requestJson.
+    @Mock(answer = org.mockito.Answers.CALLS_REAL_METHODS) private JsonExtractor extractor;
     @Mock private MeasurementService measurementService;
 
     private final JsonMapper mapper = JsonMapper.builder().build();

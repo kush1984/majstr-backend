@@ -4,6 +4,7 @@ import com.majstr.backend.config.AiFlowsProperties;
 import com.majstr.backend.config.AnthropicProperties;
 import com.majstr.backend.config.OpenAiProperties;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.EnumMap;
@@ -35,13 +36,27 @@ public class AiExtractors {
 
     private final Map<AiFlow, JsonExtractor> byFlow = new EnumMap<>(AiFlow.class);
     private final AiFlowBudget budget;
+    /** Null only in unit tests that build this class by hand — then nothing is recorded. */
+    private final AiCallRecorder recorder;
 
+    /** Without the accounting — for unit tests that wire the flows by hand. */
     public AiExtractors(AiFlowsProperties props,
                         AnthropicProperties anthropic,
                         OpenAiProperties openAi,
                         JsonExtractor defaultExtractor,
                         AiFlowBudget budget) {
+        this(props, anthropic, openAi, defaultExtractor, budget, null);
+    }
+
+    @Autowired
+    public AiExtractors(AiFlowsProperties props,
+                        AnthropicProperties anthropic,
+                        OpenAiProperties openAi,
+                        JsonExtractor defaultExtractor,
+                        AiFlowBudget budget,
+                        AiCallRecorder recorder) {
         this.budget = budget;
+        this.recorder = recorder;
         // One instance per distinct spec: two flows on the same vendor+model share a client rather
         // than opening a second one for the same destination.
         Map<String, JsonExtractor> cache = new HashMap<>();
@@ -59,7 +74,7 @@ public class AiExtractors {
 
     /** The extractor for one job, behind that job's hourly budget (B-125). */
     public JsonExtractor forFlow(AiFlow flow) {
-        return new Budgeted(resolved(flow), flow, budget);
+        return new Budgeted(resolved(flow), flow, budget, recorder);
     }
 
     /** Resolved at startup; this is a lookup, not a decision. */
@@ -108,17 +123,62 @@ public class AiExtractors {
         };
     }
 
-    private record Budgeted(JsonExtractor delegate, AiFlow flow, AiFlowBudget budget) implements JsonExtractor {
+    /**
+     * Every call of a flow: the hourly ceiling first, then the call, then one {@code ai_call} row whatever the
+     * outcome (iteration-assistant-1-ai-calls) — refused by the ceiling, timed out, failed or answered.
+     */
+    private record Budgeted(JsonExtractor delegate, AiFlow flow, AiFlowBudget budget, AiCallRecorder recorder)
+            implements JsonExtractor {
         @Override
         public String requestJson(List<AiInput> input, String systemPrompt, Map<String, Object> schema) {
-            budget.spend(flow);
-            return delegate.requestJson(input, systemPrompt, schema);
+            return requestReply(input, systemPrompt, schema).json();
+        }
+
+        @Override
+        public AiReply requestReply(List<AiInput> input, String systemPrompt, Map<String, Object> schema) {
+            long started = System.nanoTime();
+            try {
+                budget.spend(flow);
+            } catch (RuntimeException refused) {
+                record(input, started, AiUsage.NONE, AiCallRecorder.Status.REFUSED_BY_BUDGET, 0);
+                throw refused;
+            }
+            try {
+                AiReply reply = delegate.requestReply(input, systemPrompt, schema);
+                record(input, started, reply.usage(), AiCallRecorder.Status.OK, AiHttp.retriesOfLastCall());
+                return reply;
+            } catch (RuntimeException failed) {
+                record(input, started, AiUsage.NONE,
+                        timedOut(failed) ? AiCallRecorder.Status.TIMEOUT : AiCallRecorder.Status.ERROR,
+                        AiHttp.retriesOfLastCall());
+                throw failed;
+            }
+        }
+
+        private void record(List<AiInput> input, long started, AiUsage usage, AiCallRecorder.Status status,
+                            int retries) {
+            if (recorder == null) return;
+            String[] pm = AiCallRecorder.providerAndModel(delegate.providerName());
+            long images = input == null ? 0 : input.stream()
+                    .filter(i -> i instanceof AiInput.Image || i instanceof AiInput.Pdf).count();
+            recorder.record(new AiCallRecorder.Call(AiCallContext.current(), flow.name(), pm[0], pm[1], usage,
+                    (int) images, (System.nanoTime() - started) / 1_000_000, status, retries));
         }
 
         @Override
         public String providerName() {
             return delegate.providerName();
         }
+    }
+
+    /** A read timeout anywhere in the cause chain (the provider clients wrap it). */
+    static boolean timedOut(Throwable failure) {
+        for (Throwable t = failure; t != null; t = t.getCause()) {
+            if (t instanceof java.net.SocketTimeoutException || t instanceof java.net.http.HttpTimeoutException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isVendor(String value) {

@@ -36,8 +36,16 @@ public final class AiHttp {
         return status == 429 || status >= 500;
     }
 
+    /** How many retries the last {@link #withRetry} on this thread made — read by the per-call accounting. */
+    private static final ThreadLocal<Integer> RETRIES = ThreadLocal.withInitial(() -> 0);
+
+    public static int retriesOfLastCall() {
+        return RETRIES.get();
+    }
+
     public static Map<String, Object> withRetry(String provider, Supplier<Map<String, Object>> call) {
         long startedAt = System.nanoTime();
+        RETRIES.set(0);
         for (int attempt = 1; ; attempt++) {
             try {
                 return call.get();
@@ -77,6 +85,7 @@ public final class AiHttp {
     }
 
     private static void backoff(String provider, int attempt, RuntimeException cause) {
+        RETRIES.set(attempt);
         log.warn("{} call transient failure (attempt {}/{}), retrying: {}",
                 provider, attempt, MAX_ATTEMPTS, cause.getMessage());
         try {

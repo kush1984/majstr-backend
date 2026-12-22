@@ -638,6 +638,28 @@ one-line summary — keep the item in the file as a record.
     website — the offline app qualifies.
   - **Estimate:** a local build + phone check ≈ 1 day; the store listing + review is the owner's.
 
+### «Помічник» — later stages and decisions waiting for the owner
+- **Status:** IN_PROGRESS
+- **Since:** 2026-12-22 ([iteration-assistant-1-ai-calls.md](iteration-assistant-1-ai-calls.md))
+- **Context:** stage 1 (AI call accounting) shipped; stages 2–5 (assistant, sketch → estimates, nudges, PRO+ stub)
+  follow, each stopped for the owner's OK.
+- **Notes / options:**
+  - **Decisions before stage 2:** gate «Друге око» in full with a NEW `Feature.SECOND_EYE` (PRO + TEAM) rather than
+    the unused `AI_ASSISTANT` (TEAM-only, meant «draft from a description» — the assistant itself, which is FREE);
+    how to mark an estimate sent as TEXT without a link (so «Клієнт мовчить» works) — DRAFT → SENT stays «the link
+    left the app»; «Він погодився» vs EstimateStatus / economy (Σ SIGNED ∧ counted) / ReopenGuard (stage 4).
+  - **Verified email:** 3 of 17 new masters (30 days) unconfirmed → rule kept; the assistant shows «Підтверди пошту
+    — лист уже надіслано» + «Надіслати ще раз» and runs the kept text after confirmation.
+  - **«Схоже, забув» from acts:** 12 ADDITIONAL act lines, 5 masters, 9 names (prod, 2026-12-22) — too few; v1 =
+    our bundles and rules; revisit when there is data.
+  - **Prices for `ai_model_price`:** V246 seeds the official list prices (2026-12-22); `gpt-5.6` has no row (not on
+    OpenAI's page — only -sol / -terra / -luna); if a flow is ever switched to openai, pick the exact model id first.
+  - **Model choice (owner's ask, 2026-12-22):** no change before a month of `ai_call`; then try INBOX on Haiku and
+    compare DICTATION Sonnet vs Haiku on real phrases; check the prompt cache actually hits (`cached_tokens`).
+  - **Later (not now):** fair-use ~150 assistant runs / month on PRO and monthly AI limits per master — from
+    `ai_call` data; PRO+ price — after a month of data; design-project reading (PROJECT_DOCS + V232), a work plan and
+    an after-object review — under PRO+; the landing / FAQ about the assistant only once it is on prod (FAQ = JSON-LD).
+
 ### Rebar by geometry on the concrete calculator
 - **Status:** OPEN
 - **Since:** 2026-12-21 ([iteration-concrete-block-calculators.md](iteration-concrete-block-calculators.md))

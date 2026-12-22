@@ -25,6 +25,14 @@ public interface JsonExtractor {
      */
     String requestJson(List<AiInput> input, String systemPrompt, Map<String, Object> schema);
 
+    /**
+     * The same call, with what it used (iteration-assistant-1-ai-calls): the provider clients report the usage
+     * from the response, anything else reports none. Only the per-call accounting reads the usage.
+     */
+    default AiReply requestReply(List<AiInput> input, String systemPrompt, Map<String, Object> schema) {
+        return new AiReply(requestJson(input, systemPrompt, schema), AiUsage.NONE);
+    }
+
     /** Which provider this is, for logs and for the admin screen to show what did the reading. */
     String providerName();
 }

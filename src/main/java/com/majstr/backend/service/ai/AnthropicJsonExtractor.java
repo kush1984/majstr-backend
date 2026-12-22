@@ -53,6 +53,11 @@ public class AnthropicJsonExtractor implements JsonExtractor {
     @SuppressWarnings("unchecked")
     public String requestJson(List<AiInput> content, String systemPrompt,
                               Map<String, Object> schema) {
+        return requestReply(content, systemPrompt, schema).json();
+    }
+
+    @Override
+    public AiReply requestReply(List<AiInput> content, String systemPrompt, Map<String, Object> schema) {
         if (!props.isConfigured()) {
             throw new AiExtractionException("error.ai.unavailable");
         }
@@ -75,7 +80,7 @@ public class AnthropicJsonExtractor implements JsonExtractor {
             throw new AiExtractionException("error.ai.unavailable", e);
         }
         logCacheUse(resp);
-        return answerText(resp);
+        return new AiReply(answerText(resp), AiUsage.fromAnthropic(resp));
     }
 
     /**

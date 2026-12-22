@@ -54,9 +54,19 @@ public class SpeechToText {
                     .refillGreedy(CALLS_PER_HOUR, Duration.ofHours(1)).build())
             .build();
 
+    /** Null only in unit tests that build this class by hand — then nothing is recorded. */
+    private final AiCallRecorder recorder;
+
+    /** Without the accounting — for unit tests. */
     public SpeechToText(OpenAiProperties openAi, VoiceProperties voice) {
+        this(openAi, voice, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public SpeechToText(OpenAiProperties openAi, VoiceProperties voice, AiCallRecorder recorder) {
         this.openAi = openAi;
         this.voice = voice;
+        this.recorder = recorder;
     }
 
     /** False without an OpenAI key — the bot then answers a voice note with «text only», as before. */
@@ -73,8 +83,10 @@ public class SpeechToText {
         if (!enabled()) {
             throw new AiExtractionException("error.ai.unavailable");
         }
+        long started = System.nanoTime();
         if (!budget.tryConsume(1)) {
             log.error("Voice transcription reached its hourly budget");
+            record(started, AiUsage.NONE, AiCallRecorder.Status.REFUSED_BY_BUDGET);
             throw new AiExtractionException("error.ai.unavailable");
         }
         MultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
@@ -99,13 +111,37 @@ public class SpeechToText {
                     .body(form)
                     .retrieve()
                     .body(Map.class);
+            record(started, usageOf(answer), AiCallRecorder.Status.OK);
             Object text = answer == null ? null : answer.get("text");
             return heard(text == null ? "" : text.toString().trim());
         } catch (RestClientException e) {
             // The URL carries no secret, but the message may echo the request: the class name is enough.
             log.warn("Voice transcription failed: {}", e.getClass().getSimpleName());
+            record(started, AiUsage.NONE,
+                    AiExtractors.timedOut(e) ? AiCallRecorder.Status.TIMEOUT : AiCallRecorder.Status.ERROR);
             throw new AiExtractionException("error.ai.unavailable", e);
         }
+    }
+
+    /**
+     * The transcription's own usage: token-billed models answer {@code {type: tokens, input_tokens, output_tokens}},
+     * minute-billed ones {@code {type: duration, seconds}}.
+     */
+    static AiUsage usageOf(Map<?, ?> answer) {
+        if (answer == null || !(answer.get("usage") instanceof Map<?, ?> u)) return AiUsage.NONE;
+        if ("duration".equals(u.get("type"))) {
+            Object seconds = u.get("seconds");
+            return new AiUsage(0, 0, 0, 0, seconds instanceof Number n
+                    ? java.math.BigDecimal.valueOf(n.doubleValue()) : java.math.BigDecimal.ZERO);
+        }
+        return new AiUsage(AiUsage.num(u.get("input_tokens")), AiUsage.num(u.get("output_tokens")), 0, 0,
+                java.math.BigDecimal.ZERO);
+    }
+
+    private void record(long started, AiUsage usage, AiCallRecorder.Status status) {
+        if (recorder == null) return;
+        recorder.record(new AiCallRecorder.Call(AiCallContext.current(), "VOICE", "openai", voice.model(), usage, 0,
+                (System.nanoTime() - started) / 1_000_000, status, 0));
     }
 
     /**

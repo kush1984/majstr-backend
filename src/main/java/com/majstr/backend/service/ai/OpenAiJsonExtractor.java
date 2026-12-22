@@ -52,6 +52,11 @@ public class OpenAiJsonExtractor implements JsonExtractor {
     @Override
     @SuppressWarnings("unchecked")
     public String requestJson(List<AiInput> input, String systemPrompt, Map<String, Object> schema) {
+        return requestReply(input, systemPrompt, schema).json();
+    }
+
+    @Override
+    public AiReply requestReply(List<AiInput> input, String systemPrompt, Map<String, Object> schema) {
         if (!props.isConfigured()) {
             throw new AiExtractionException("error.ai.unavailable");
         }
@@ -84,7 +89,7 @@ public class OpenAiJsonExtractor implements JsonExtractor {
             throw new AiExtractionException("error.ai.unavailable", e);
         }
         logCost(resp);
-        return outputText(resp);
+        return new AiReply(outputText(resp), AiUsage.fromOpenAi(resp));
     }
 
     /**

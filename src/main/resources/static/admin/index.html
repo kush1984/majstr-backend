@@ -187,6 +187,7 @@
             <button class="navlink" data-view="insights">💡 Від майстрів</button>
             <button class="navlink" data-view="broadcasts">✉️ Розсилки</button>
             <button class="navlink" data-view="pro">💳 PRO і оплати</button>
+            <button class="navlink" data-view="ai">🤖 ШІ-виклики</button>
             <button class="navlink" data-view="visits">👀 Відвідування</button>
             <button class="navlink" data-view="regions">🗺 Ціни по областях</button>
             <button class="navlink" data-view="reviews">⭐ Відгуки <span id="reviewsUnread" class="badge PRO" hidden></span></button>
@@ -323,6 +324,55 @@
                 <h2>Впирались у ліміт — напиши їм</h2>
                 <section class="card">
                     <div id="warmMasters"><p class="muted">Завантаження…</p></div>
+                </section>
+            </section>
+
+            <section id="view-ai" class="view" hidden>
+                <h1>ШІ-виклики</h1>
+                <p class="muted">Скільки коштують виклики моделей: за потоком, моделлю, днями й майстрами. Лише лічильники — тексти, фото й аудіо не зберігаються. Суми в гривнях за курсом нижче; виклик без ціни моделі в суму не входить.</p>
+                <div class="filters">
+                    <select id="aiPeriod">
+                        <option value="7">7 днів</option>
+                        <option value="30" selected>30 днів</option>
+                        <option value="90">90 днів</option>
+                    </select>
+                    <label class="muted">Курс $ → ₴ <input id="aiRate" type="number" step="0.01" min="1" style="width:90px"></label>
+                    <button type="button" id="aiRateSave">Зберегти курс</button>
+                    <span id="aiRateSaved" class="muted"></span>
+                </div>
+                <section class="card">
+                    <div class="grid" id="aiTotals"><div class="stat"><div class="label">Завантаження…</div></div></div>
+                    <div id="aiUnpriced" style="margin-top:8px"></div>
+                </section>
+                <h2>По днях</h2>
+                <section class="card"><canvas id="aiChart" height="90"></canvas></section>
+                <h2>За потоком</h2>
+                <section class="card"><div id="aiByFlow"><p class="muted">Завантаження…</p></div></section>
+                <h2>За моделлю</h2>
+                <section class="card"><div id="aiByModel"><p class="muted">Завантаження…</p></div></section>
+                <h2>Майстри</h2>
+                <section class="card">
+                    <p class="muted" style="margin:0 0 8px">Лише майстри (без адмінів), з викликами за період. «Заплатив» — оплати за період за датою оплати (річна підписка — весь рік в одному дні). Червоний рядок — ШІ коштував більше, ніж майстер заплатив.</p>
+                    <div id="aiMasters"><p class="muted">Завантаження…</p></div>
+                    <div id="aiMasterCalls" style="margin-top:12px"></div>
+                </section>
+                <h2>Ціни моделей</h2>
+                <section class="card">
+                    <p class="muted" style="margin:0 0 8px">$ за 1 млн токенів, аудіо — $ за хвилину. Ціну не правимо — додаємо новий рядок з датою, з якої вона діє; минулі виклики лишаються за своєю ціною.</p>
+                    <div id="aiPrices"><p class="muted">Завантаження…</p></div>
+                    <form id="aiPriceForm" class="filters" style="margin-top:10px;flex-wrap:wrap">
+                        <input id="aipProvider" placeholder="anthropic / openai" required style="width:140px">
+                        <input id="aipModel" placeholder="модель, напр. claude-sonnet-5-5" required style="width:230px">
+                        <input id="aipIn" type="number" step="0.000001" min="0" placeholder="вхід $/1M" required style="width:110px">
+                        <input id="aipOut" type="number" step="0.000001" min="0" placeholder="вихід $/1M" required style="width:110px">
+                        <input id="aipCached" type="number" step="0.000001" min="0" placeholder="кеш читання $/1M" title="Кеш читання, $ за 1 млн (порожньо — 0)" style="width:110px">
+                        <input id="aipCacheWrite" type="number" step="0.000001" min="0" placeholder="кеш запис $/1M" title="Кеш запис, $ за 1 млн (порожньо — 0)" style="width:110px">
+                        <input id="aipAudio" type="number" step="0.000001" min="0" placeholder="аудіо $/хв" title="Аудіо, $ за хвилину (порожньо — 0)" style="width:110px">
+                        <input id="aipFrom" type="datetime-local" title="Діє з (порожньо — зараз)">
+                        <input id="aipNote" placeholder="примітка / джерело" style="width:200px">
+                        <button type="submit">Додати ціну</button>
+                        <span id="aipMsg" class="muted"></span>
+                    </form>
                 </section>
             </section>
 
@@ -761,9 +811,164 @@
         if (name === 'broadcasts' && !broadcastsLoaded) { broadcastsLoaded = true; loadBroadcasts(); }
         if (name === 'visits' && !visitsLoaded) { visitsLoaded = true; loadVisits(); }
         if (name === 'pro') { loadUpgradeInterest(); loadWarmMasters(); }
+        if (name === 'ai') loadAiCalls();
         if (name === 'reviews') loadReviews();
         if (name === 'regions') loadRegions();
     }
+
+    // ================= AI CALLS (iteration-assistant-1-ai-calls) =================
+    let aiChart = null;
+    const uahFormat = new Intl.NumberFormat('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const AI_FLOW_LABEL = {
+        ESTIMATE: 'Імпорт кошторису', RECEIPT: 'Чек → позиції', ACT_RECEIPT: 'Чек до акта (дата, сума)',
+        PAYMENT_RECEIPT: 'Квитанція «Я оплатив»', SKETCH: 'Ескіз → заміри', ELECTRICAL: 'План електрики',
+        PROJECT_DOCS: 'Дизайн-проєкт', TRIAGE: 'Аркуші проєкту', DICTATION: 'Диктування / текст',
+        INBOX: 'Бот: запис', VOICE: 'Бот: голос → текст'
+    };
+    const AI_STATUS_LABEL = { OK: 'ок', ERROR: 'помилка', TIMEOUT: 'тайм-аут', REFUSED_BY_BUDGET: 'стеля за годину' };
+
+    function aiUah(v) { return v === null || v === undefined ? '—' : uahFormat.format(v) + ' ₴'; }
+    function aiTokens(n) { return numberFormat.format(n || 0); }
+
+    async function loadAiCalls() {
+        const days = document.getElementById('aiPeriod').value;
+        const [sResp, mResp, pResp] = await Promise.all([
+            api('/admin/ai-calls/summary?days=' + encodeURIComponent(days)),
+            api('/admin/ai-calls/masters?days=' + encodeURIComponent(days)),
+            api('/admin/ai-calls/prices')
+        ]);
+        if (sResp.ok) renderAiSummary(await sResp.json());
+        if (mResp.ok) renderAiMasters(await mResp.json());
+        if (pResp.ok) renderAiPrices(await pResp.json());
+        document.getElementById('aiMasterCalls').innerHTML = '';
+    }
+
+    function renderAiSummary(s) {
+        document.getElementById('aiRate').value = s.usdUah;
+        const stat = (label, value, sub) => `<div class="stat"><div class="label">${label}</div><div class="value">${value}</div>`
+            + (sub ? `<div class="sub">${sub}</div>` : '') + '</div>';
+        document.getElementById('aiTotals').innerHTML =
+            stat('Разом', aiUah(s.costUah), '$' + s.costUsd) +
+            stat('Викликів', numberFormat.format(s.calls)) +
+            stat('Помилки й тайм-аути', numberFormat.format(s.errors)) +
+            stat('Відмов стелі за годину', numberFormat.format(s.refused)) +
+            stat('Без ціни моделі', numberFormat.format(s.unpricedCalls));
+        document.getElementById('aiUnpriced').innerHTML = (s.unpricedModels || []).length === 0 ? ''
+            : `<p class="muted">Немає ціни для: <b>${s.unpricedModels.map(escapeHtml).join(', ')}</b> — додай рядок у «Ціни моделей», і нові виклики порахуються.</p>`;
+        const group = (rows, label) => rows.length === 0 ? '<p class="muted">Викликів не було.</p>'
+            : `<table><thead><tr><th>${label}</th><th>Викликів</th><th>Помилок</th><th>Вхід / вихід / кеш, токенів</th><th class="hide-mobile">Аудіо, с</th><th class="hide-mobile">Сер. час</th><th>₴</th></tr></thead><tbody>`
+            + rows.map(g => `<tr><td><b>${escapeHtml(label === 'Потік' ? (AI_FLOW_LABEL[g.key] || g.key) : g.key)}</b></td>`
+                + `<td>${numberFormat.format(g.calls)}</td><td>${g.errors || '—'}</td>`
+                + `<td>${aiTokens(g.inputTokens)} / ${aiTokens(g.outputTokens)} / ${aiTokens(g.cachedTokens)}</td>`
+                + `<td class="hide-mobile">${Number(g.audioSeconds) ? numberFormat.format(g.audioSeconds) : '—'}</td>`
+                + `<td class="hide-mobile">${(g.avgDurationMs / 1000).toFixed(1)} с</td><td><b>${g.unpricedCalls === g.calls ? '<span class="muted">немає ціни</span>' : aiUah(g.costUah)}</b>`
+                + (g.unpricedCalls && g.unpricedCalls !== g.calls ? `<br><span class="muted">${g.unpricedCalls} без ціни</span>` : '') + '</td></tr>').join('')
+            + '</tbody></table>';
+        document.getElementById('aiByFlow').innerHTML = group(s.byFlow || [], 'Потік');
+        document.getElementById('aiByModel').innerHTML = group(s.byModel || [], 'Модель');
+        const daily = s.daily || [];
+        const ctx = document.getElementById('aiChart').getContext('2d');
+        if (aiChart) aiChart.destroy();
+        aiChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: daily.map(d => dayFormat.format(new Date(d.day))),
+                datasets: [
+                    { label: '₴', data: daily.map(d => Number(d.costUah)), backgroundColor: '#1f6feb', yAxisID: 'y' },
+                    { label: 'Викликів', data: daily.map(d => d.calls), type: 'line', borderColor: '#8ab4f8', yAxisID: 'y1' }
+                ]
+            },
+            options: {
+                responsive: true,
+                interaction: { mode: 'index', intersect: false },
+                scales: {
+                    y: { beginAtZero: true, position: 'left' },
+                    y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false }, ticks: { precision: 0 } }
+                }
+            }
+        });
+    }
+
+    function renderAiMasters(rows) {
+        const box = document.getElementById('aiMasters');
+        box.innerHTML = rows.length === 0 ? '<p class="muted">Жоден майстер не викликав ШІ за період.</p>'
+            : `<table><thead><tr><th>Майстер</th><th>План</th><th>Викликів</th><th>ШІ</th><th>Заплатив</th><th>Різниця</th></tr></thead><tbody>`
+            + rows.map(m => `<tr${m.aiAbovePaid ? ' style="background:#fde8e8"' : ''}>`
+                + `<td><a href="#" class="ai-master" data-user="${m.userId}">${escapeHtml(m.name || '—')}</a><br><span class="muted">${escapeHtml(m.email)}</span></td>`
+                + `<td><span class="badge ${escapeHtml(m.plan)}">${escapeHtml(m.plan)}</span></td>`
+                + `<td>${numberFormat.format(m.calls)}</td><td>${aiUah(m.costUah)}</td><td>${aiUah(m.paidUah)}</td>`
+                + `<td><b>${aiUah(m.marginUah)}</b></td></tr>`).join('')
+            + '</tbody></table>';
+        box.querySelectorAll('.ai-master').forEach(a => a.addEventListener('click', ev => {
+            ev.preventDefault();
+            loadAiMasterCalls(a.dataset.user, a.textContent);
+        }));
+    }
+
+    async function loadAiMasterCalls(userId, name) {
+        const days = document.getElementById('aiPeriod').value;
+        const resp = await api('/admin/ai-calls/masters/' + encodeURIComponent(userId) + '?days=' + encodeURIComponent(days));
+        if (!resp.ok) return;
+        const calls = await resp.json();
+        const box = document.getElementById('aiMasterCalls');
+        box.innerHTML = `<h3>Виклики: ${escapeHtml(name)} <span class="muted">(останні ${calls.length})</span></h3>`
+            + (calls.length === 0 ? '<p class="muted">Немає.</p>'
+            : `<table><thead><tr><th>Коли</th><th>Потік</th><th class="hide-mobile">Хто</th><th>Модель</th><th>Вхід / вихід / кеш</th><th class="hide-mobile">Фото</th><th>₴</th><th class="hide-mobile">Час</th><th>Статус</th></tr></thead><tbody>`
+            + calls.map(c => `<tr><td class="muted">${dateFormat.format(new Date(c.at))}</td>`
+                + `<td>${escapeHtml(AI_FLOW_LABEL[c.flow] || c.flow)}</td><td class="hide-mobile">${escapeHtml(c.actor)}</td>`
+                + `<td>${escapeHtml(c.model)}</td><td>${aiTokens(c.inputTokens)} / ${aiTokens(c.outputTokens)} / ${aiTokens(c.cachedTokens)}`
+                + (Number(c.audioSeconds) ? ` · ${numberFormat.format(c.audioSeconds)} с` : '') + '</td>'
+                + `<td class="hide-mobile">${c.imageCount || '—'}</td><td>${aiUah(c.costUah)}</td>`
+                + `<td class="hide-mobile">${(c.durationMs / 1000).toFixed(1)} с</td>`
+                + `<td>${escapeHtml(AI_STATUS_LABEL[c.status] || c.status)}${c.retries ? ' · повторів ' + c.retries : ''}</td></tr>`).join('')
+            + '</tbody></table>');
+        box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function renderAiPrices(rows) {
+        document.getElementById('aiPrices').innerHTML = rows.length === 0
+            ? '<p class="muted">Цін ще немає — виклики пишуться, але без вартості.</p>'
+            : `<table><thead><tr><th>Модель</th><th>Вхід</th><th>Вихід</th><th>Кеш чит.</th><th>Кеш зап.</th><th>Аудіо/хв</th><th>Діє з</th><th class="hide-mobile">Примітка</th></tr></thead><tbody>`
+            + rows.map(p => `<tr><td><b>${escapeHtml(p.provider)}:${escapeHtml(p.model)}</b></td>`
+                + `<td>${p.inputPerMtok}</td><td>${p.outputPerMtok}</td><td>${p.cachedPerMtok}</td><td>${p.cacheWritePerMtok}</td>`
+                + `<td>${p.audioPerMinute}</td><td class="muted">${dateFormat.format(new Date(p.validFrom))}</td>`
+                + `<td class="hide-mobile muted">${escapeHtml(p.note || '')}</td></tr>`).join('')
+            + '</tbody></table>';
+    }
+
+    async function saveAiRate() {
+        const msg = document.getElementById('aiRateSaved');
+        const resp = await api('/admin/ai-calls/settings', {
+            method: 'PUT', body: JSON.stringify({ usdUah: Number(val('aiRate')) })
+        });
+        msg.textContent = resp.ok ? 'Збережено' : 'Не вдалося зберегти';
+        if (resp.ok) loadAiCalls();
+    }
+
+    async function addAiPrice(ev) {
+        ev.preventDefault();
+        const msg = document.getElementById('aipMsg');
+        const from = val('aipFrom');
+        const body = {
+            provider: val('aipProvider'), model: val('aipModel'),
+            inputPerMtok: Number(val('aipIn')), outputPerMtok: Number(val('aipOut')),
+            cachedPerMtok: Number(val('aipCached') || 0), cacheWritePerMtok: Number(val('aipCacheWrite') || 0),
+            audioPerMinute: Number(val('aipAudio') || 0),
+            validFrom: from ? new Date(from).toISOString() : null, note: val('aipNote') || null
+        };
+        const resp = await api('/admin/ai-calls/prices', { method: 'POST', body: JSON.stringify(body) });
+        if (resp.ok) {
+            msg.textContent = 'Додано';
+            document.getElementById('aiPriceForm').reset();
+            loadAiCalls();
+        } else {
+            msg.textContent = resp.status === 409 ? 'Ціна з такою датою вже є' : 'Перевір поля';
+        }
+    }
+
+    document.getElementById('aiPeriod').addEventListener('change', loadAiCalls);
+    document.getElementById('aiRateSave').addEventListener('click', saveAiRate);
+    document.getElementById('aiPriceForm').addEventListener('submit', addAiPrice);
 
     // ================= PRICES BY OBLAST, STEP 1 (V222) =================
     const REGION_LABEL = {

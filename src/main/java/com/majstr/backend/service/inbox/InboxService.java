@@ -1,5 +1,6 @@
 package com.majstr.backend.service.inbox;
 
+import com.majstr.backend.service.ai.AiCallContext;
 import java.util.regex.Pattern;
 import java.util.regex.Matcher;
 import com.majstr.backend.repository.ClientRepository;
@@ -281,6 +282,15 @@ public class InboxService {
     }
 
     private Outcome parse(UUID ownerId, UUID entryId) {
+        // The bot is not a signed-in master: its model calls go on the owner's bill (iteration-assistant-1-ai-calls).
+        AiCallContext.Actor actor = AiCallContext.current().actor() == AiCallContext.Actor.MASTER
+                ? AiCallContext.Actor.MASTER : AiCallContext.Actor.BOT;
+        try (var ignored = AiCallContext.open(ownerId, null, actor)) {
+            return parseFor(ownerId, entryId);
+        }
+    }
+
+    private Outcome parseFor(UUID ownerId, UUID entryId) {
         InboxEntry entry = loadEntry(ownerId, entryId);
         try {
             // The same door as dictation (B-125): a FREE account with an unconfirmed address gets no model call.

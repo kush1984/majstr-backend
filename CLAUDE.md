@@ -13,7 +13,7 @@ title — read the twin before changing what a bullet guards); per-area narrativ
 - **Stack pinned:** Spring Boot 4 / Java 21 / PostgreSQL 17 + Flyway / Jackson 3 (`tools.jackson.*`). Don't bump without reason.
 - **Secrets from env only** (`JWT_SECRET` has no default). **English only** in code, comments, SQL, docs.
 - **Layering** `controller → service → repository`; controllers return DTOs; `passwordHash` never leaves.
-- **Schema = Flyway only** (`ddl-auto: validate`). New `V<N>__…sql`, **latest is V244** (V183, V185 skipped);
+- **Schema = Flyway only** (`ddl-auto: validate`). New `V<N>__…sql`, **latest is V246** (V183, V185 skipped);
   never edit an applied migration; a self-check `RAISE EXCEPTION`s only about its own work, else `WARNING`.
 - **Tests + green `./gradlew build` before any push** (Claude runs it; Docker must be up). Controller tests =
   Mockito standalone; DB/filters = `…IntegrationTest` on Testcontainers.
@@ -112,6 +112,7 @@ One line per invariant; the reasoning is in the twin in docs/architecture-index-
 - **Round 5 P1 (iteration-review-round-5-p1)** — no storage/bcrypt/DNS inside a transaction (`Transactions`); `HeavyWork` gates PDFs/imports; every `@Async` names its pool; `AiFlowBudget`; refresh-token families; `IdempotentWriteFilter`; `SafePath`.
 - **Offline idempotent creates** — `X-Entity-Uuid` header, idempotency **before** limit checks; wired on clients/projects/estimates/items; a new offline entity follows the pattern.
 - **File storage** — local/S3-R2 via `StorageConfig`; reads via `FileController`; a blob is deleted AFTER the row (`StorageCleanup.afterCommit`); a project delete collects six key sources first (V233 added the markup composites; V234's signed act photo copies ride the signed-document query).
+- **Every model call is a row, counters only (V245, iteration-assistant-1-ai-calls)** — `AiExtractors.forFlow` (`Budgeted`) and `SpeechToText` write one `ai_call` per outcome (OK / ERROR / TIMEOUT / REFUSED_BY_BUDGET) through `AiCallRecorder` — own transaction after the HTTP, fail-soft; usage from the provider (`requestReply`, uncached input), whose bill = `AiCallContext` (signed-in master, else the portal/bot owner it opened); cost at `ai_model_price` of the day (a price is a new row; none = NULL, never invented); never a text, photo or audio; `AiFlowBudget` stays a global ceiling, not a per-master limit.
 - **AI flows (`service/ai/`)** — per-flow provider+model; `AiExtractors.forFlow(...)` resolved at startup + logged; a typo disables ONE flow (503); empty config value = absent.
 - **Estimate import (Excel/photo)** — `import/parse|commit`, `Feature.ESTIMATE_IMPORT`; raw-HTTP extractor; failure → 503 `AI_UNAVAILABLE` (retries 429/5xx/529); file discarded.
 - **`sheetKind`** — `HAND_DRAWN` / `PASSPORT` (read, 2026-12-01) / `PRINTED_PLAN` (named, not read); **default leans PRINTED_PLAN** (incl. a missing field); passport rules need ≥2 evidence signals; a passport floor is held to its printed area (3 %, a balcony never matches).

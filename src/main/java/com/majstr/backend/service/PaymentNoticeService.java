@@ -1,5 +1,6 @@
 package com.majstr.backend.service;
 
+import com.majstr.backend.service.ai.AiCallContext;
 import com.majstr.backend.config.LocalizationConfig;
 import com.majstr.backend.dto.MessageView;
 import com.majstr.backend.dto.PayTo;
@@ -82,7 +83,7 @@ public class PaymentNoticeService {
     private int graceDays;
 
     /** The details a receipt is compared with: the master's, as the portal offered them. */
-    private record Expected(String iban, String card) {}
+    private record Expected(String iban, String card, UUID ownerId, UUID projectId) {}
 
     private record Saved(QuestionResponse response, UUID messageId, UUID projectId, User owner,
                          String projectName, String author, int attached) {}
@@ -98,11 +99,15 @@ public class PaymentNoticeService {
         Expected expected = Transactions.read(transactionManager, () -> {
             Project project = resolve(token);
             PayTo payTo = PayoutDetails.of(project.getOwner(), project);
-            return new Expected(payTo.iban(), payTo.card());
+            return new Expected(payTo.iban(), payTo.card(), project.getOwner().getId(), project.getId());
         });
         List<byte[]> contents = contentsOf(files);
         List<MessageFileService.StoredUpload> uploads = messageFileService.store(files);
-        PaymentReceiptCheck.Outcome outcome = checkReceipts(req.amount(), uploads, contents, expected);
+        PaymentReceiptCheck.Outcome outcome;
+        // The client is not signed in: the reading goes on the master's bill (iteration-assistant-1-ai-calls).
+        try (var ignored = AiCallContext.open(expected.ownerId(), expected.projectId(), AiCallContext.Actor.CLIENT)) {
+            outcome = checkReceipts(req.amount(), uploads, contents, expected);
+        }
         Saved saved;
         try {
             saved = Transactions.write(transactionManager, () -> save(token, req, uploads, senderIp, outcome));
