@@ -115,6 +115,9 @@ inside the orange CTA was unreadable (moved below), chips were link-blue.
   page, the trade pages — whose template also dropped «шаблони», untrue for doors/windows and climate);
   `tradePages.test.ts` holds all of them to the limit.
 
+- PWA 1.116.2: permanent redirects for the addresses bots ask for — `/about` → `/`, `/sitemaps.xml` and
+  `/sitemap.txt` → `/sitemap.xml` (`_redirects`, `redirects.test.ts`).
+
 ## Gotchas
 
 - `scripts/*.ts` run under plain node: no `@/` alias in anything they import (`tradePageHtml.ts` imports
