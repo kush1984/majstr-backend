@@ -107,6 +107,14 @@ inside the orange CTA was unreadable (moved below), chips were link-blue.
   trade questions each (FAQ = JSON-LD) — now ~560 / ~610 words, like the rest.
 - `redirects.test.ts` read `_headers` without folding CRLF — red on a Windows checkout only.
 
+## Follow-ups №2 (2026-12-22, PWA 1.116.1)
+
+- `/auth/` (the Telegram sign-in return) answered 200 with the landing's canonical: `Disallow: /auth/` in
+  robots.txt and `X-Robots-Tag: noindex` for `/auth/*` in `_headers` (`redirects.test.ts`).
+- Meta descriptions ≤ 155 characters on every public page, the key phrase first (calculators, samples, the program
+  page, the trade pages — whose template also dropped «шаблони», untrue for doors/windows and climate);
+  `tradePages.test.ts` holds all of them to the limit.
+
 ## Gotchas
 
 - `scripts/*.ts` run under plain node: no `@/` alias in anything they import (`tradePageHtml.ts` imports
