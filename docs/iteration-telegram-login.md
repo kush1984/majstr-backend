@@ -75,6 +75,14 @@ and a shell Workbox fetches from the network when it is missing from its cache I
   phishing guard holds — a link someone else started still lands in a browser without the secret.
 Not reproduced with remote debugging (no phone attached); confirm on the phone after the deploy.
 
+**1.116.4 — the first try after an update.** «з першого разу ERR_FAILED, з другого — ок»: with
+`registerType: 'prompt'` the fixed worker waits for the «Оновити» banner while the OLD one (no `/auth/` in its
+denylist) still controls the tab and meets the return. `beginTelegramLogin` now takes a waiting worker first
+(`SKIP_WAITING`, as the banner does, ≤ 3 s for `controllerchange`); the switch reloads the page through main.tsx's
+`registerSW`, and a one-minute `majstr.telegramLogin.resume` mark in sessionStorage makes the reloaded page carry on
+to Telegram by itself (`resumeTelegramLoginAfterUpdate`, loaded only when marked). The mark is dropped right before
+the tab leaves, and on a failed start, so the sign-in never runs twice.
+
 ## Real phones — to do before switching it on
 
 | Where | Result | Note |
