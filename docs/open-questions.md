@@ -570,6 +570,74 @@ one-line summary — keep the item in the file as a record.
   invoice within 2 h → paid) and lists the masters who tapped at a limit («Впирались у ліміт — напиши їм»).
   The «% of limit-hitters who clicked» number itself is still not computed — owner's call whether it is needed.
 
+### SEO package — what is left after part 1 (articles, comparison, GTM checks)
+- **Status:** IN_PROGRESS
+- **Since:** 2026-12-22 ([iteration-seo-pages.md](iteration-seo-pages.md))
+- **Context:** part 1 shipped: analytics (sign_up audit, internal-traffic flag), /privacy + /oferta noindex, the
+  home title/description/H1, /programa-dlya-koshtorysu and eleven /koshtorys/<trade> pages.
+- **Notes / options:**
+  - **sign_up 24 (GA4, 28 d) vs 17 (admin, 30 d):** the app pushes it only from the server's «new account» answer,
+    once per account per device (tests). Next: read the GTM container for a second tag/trigger that fires a GA4
+    `sign_up`; compare with ADMIN registrations (the admin counts `role = USER`) and deleted accounts.
+  - **Internal traffic:** after the deploy — GTM Data Layer Variable `traffic_type` → parameter on the Google tag →
+    GA4 Data filter «Internal traffic» Test → Active (steps in the iteration doc). The owner opens
+    `majstr.pro/?internal=1` on each of his browsers.
+  - **After the deploy:** `SEO_API_BASE=<prod api> npm run seo:check` (the trade snapshot vs prod's library);
+    submit the sitemap in Search Console.
+  - **5. /statti** — three articles (bathroom estimate with an example; the price to a client in Viber in 5 minutes;
+    the act of completed works for a ФОП), each a static page with Article JSON-LD, date, author. Drafts go to the
+    owner first.
+  - **6. Comparison page** «Програми для кошторису ремонту: порівняння Majstr, Ліхтар, MasterSmeta, Кошторо, Майстер
+    Облік» — facts only from the competitors' public pages, each row with a source link and «станом на <дата>»,
+    re-verified before publishing (unconfirmed → removed); ✓ / ✗ / «не вказано» (≠ «нема»); no judgements; Majstr
+    shows only what the app has today and says where it is weaker (work schedule, chat with the client). Text to the
+    owner first; after publishing, re-check monthly — the date moves only after a check.
+
+### Regional price pages for search (plan only, 7б — not built)
+- **Status:** OPEN
+- **Since:** 2026-12-22 (SEO package; [plan-regional-prices.md](plan-regional-prices.md))
+- **Context:** the owner wants «ціни на роботи в <області>» pages one day. The figures exist: `regional_price`
+  (position × oblast, median of 3+ masters, weekly), `regional_baseline`, `regional_index`.
+- **Notes / options:**
+  - **What is ready to show** — run on prod before deciding which pages to make:
+    `SELECT name_key, min(sample_name), item_type, unit, count(DISTINCT region) AS oblasts, sum(masters_count)
+    FROM regional_price GROUP BY name_key, item_type, unit HAVING count(DISTINCT region) >= 3 ORDER BY oblasts DESC;`
+    and per trade by joining `catalog_templates` on the name key. A page only for an oblast with enough such
+    positions (a threshold to pick from that answer, e.g. ≥ 15 works).
+  - **Rule:** min 3 masters per figure (the table's own CHECK), the MEDIAN only — never min/max (two of the three
+    columns would be one master's price), never one master's price, never a crew price (markup/discount copies are
+    already excluded from the medians), never a figure from a library price.
+  - **Wording:** «≈ 450 ₴/м² — медіана за даними N майстрів, <місяць рік>», N = `masters_count`, the month of
+    `computed_at`; «орієнтовно», rounded to 10 ₴ like the price hint.
+  - **Frequency:** the medians are weekly; the pages are a static snapshot rebuilt monthly (same snapshot + drift
+    check pattern as the trade pages), so a page never shows a figure the next week contradicts mid-month.
+  - **Privacy:** an oblast with exactly 3 masters on a position still reveals a narrow band — consider ≥ 5 for the
+    public pages while the admin view keeps 3.
+
+### Google Play through a TWA (plan only, 9 — local build, not published)
+- **Status:** OPEN
+- **Since:** 2026-12-22 (SEO package)
+- **Context:** masters search the Play store too. A Trusted Web Activity wraps majstr.pro in Chrome — the same PWA,
+  no second codebase. Nothing is published until the owner decides.
+- **Notes / options:**
+  - **Tool:** Bubblewrap CLI (`npx @bubblewrap/cli init --manifest https://majstr.pro/manifest.webmanifest`, then
+    `build`); it fetches its own JDK + Android SDK. Package id e.g. `pro.majstr.app`; store name «Majstr — кошторис
+    ремонту»; icons from `public/icons` (512 + maskable), screenshots from `public/landing/how-*` / `shot-*`
+    (phone size already).
+  - **Digital Asset Links:** `public/.well-known/assetlinks.json` with the package id and the SHA-256 of the signing
+    key — with Play App Signing it is PLAY's key fingerprint (from the console), plus the upload key for a local test.
+    Cloudflare must serve it as `application/json` (a `_headers` line) and nothing may redirect it; without it the app
+    shows Chrome's URL bar.
+  - **Signing key:** a keystore made by Bubblewrap, kept OUT of both public repos (owner's safe place + password
+    manager); losing the upload key is recoverable with Play App Signing, losing an unenrolled key is not.
+  - **What may break, to test on a phone:** web push (TWA delegates notifications to the app; Android 13+ asks the
+    POST_NOTIFICATIONS permission — check our subscription flow); Google sign-in (a TWA is Chrome, not a WebView, so
+    GIS should work — verify, it is the one Google blocks in WebViews); Telegram sign-in's return to the starting tab;
+    the install banner (hide inside the TWA); payment return URLs from monobank; file pickers / camera for photos.
+  - **Store rules:** a privacy policy URL (have), data-safety form, a content rating; a TWA must offer more than a
+    website — the offline app qualifies.
+  - **Estimate:** a local build + phone check ≈ 1 day; the store listing + review is the owner's.
+
 ### Rebar by geometry on the concrete calculator
 - **Status:** OPEN
 - **Since:** 2026-12-21 ([iteration-concrete-block-calculators.md](iteration-concrete-block-calculators.md))
