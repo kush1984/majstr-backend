@@ -523,7 +523,8 @@ public class BillingService {
                     paid, expected, payment.getInvoiceId());
             return;
         }
-        User user = userRepository.findById(payment.getUserId()).orElse(null);
+        // Locked: another payment, the referral bonus or the nightly downgrade may be writing his plan right now.
+        User user = userRepository.findByIdForUpdate(payment.getUserId()).orElse(null);
         if (user == null) {
             log.error("Billing webhook: user {} for invoice {} no longer exists",
                     payment.getUserId(), payment.getInvoiceId());
@@ -593,7 +594,7 @@ public class BillingService {
         if (referrerId == null || referralRewardRepository.existsByReferredUserId(payer.getId())) {
             return;
         }
-        User referrer = userRepository.findById(referrerId).orElse(null);
+        User referrer = userRepository.findByIdForUpdate(referrerId).orElse(null);
         if (referrer == null) {
             return;
         }

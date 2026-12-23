@@ -198,6 +198,54 @@ class ClientPaymentHttpIntegrationTest extends IntegrationTestBase {
                 .contains("\"paymentStatus\":\"RECORDED\"").contains("\"paymentRecorded\":false");
     }
 
+    /** Deep review B4: the same submission sent twice (a retry after a lost answer) is one notice and one payment. */
+    @Test
+    void theSameSubmissionTwice_isOneNoticeAndOnePayment_andTheReceiptIsReadOnce() throws Exception {
+        jdbc.update("UPDATE users SET payout_card = ? WHERE id = ?", CARD, ownerId);
+        when(receiptReader.read(eq("image/png"), any())).thenReturn(new PaymentReceiptReader.Read(
+                new BigDecimal("10000.00"), "UAH", PaymentReceiptReader.Status.SUCCESS, today(), null, "1111", "Іван П."));
+        String id = UUID.randomUUID().toString();
+        String json = "{\"id\":\"" + id + "\",\"amount\":10000}";
+
+        HttpResponse<String> first = notice(portalToken, json, QrPng.of("receipt"));
+        HttpResponse<String> again = notice(portalToken, json, QrPng.of("receipt"));
+
+        assertThat(first.statusCode()).as(first.body()).isEqualTo(200);
+        assertThat(again.statusCode()).as(again.body()).isEqualTo(200);
+        assertThat(again.body()).as("the first notice, by its id").contains("\"id\":\"" + id + "\"");
+        assertThat(first.body()).contains("\"id\":\"" + id + "\"");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM project_messages WHERE project_id = ?", Integer.class,
+                projectId)).isOne();
+        assertThat(moneyRows()).isOne();
+        org.mockito.Mockito.verify(receiptReader, org.mockito.Mockito.times(1)).read(any(), any());
+    }
+
+    /** The portal is the other half: it makes the id once per dialog and sends it again on a retry. */
+    @Test
+    void thePortalSendsOneIdPerSubmission_andKeepsItForARetry() throws Exception {
+        String page = new String(new org.springframework.core.io.ClassPathResource("static/portal/index.html")
+                .getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertThat(page).contains("if (!paidAttempt) paidAttempt = uuid();").contains("id: paidAttempt,");
+        // Reset only on success and on a fresh dialog, never on a failure.
+        assertThat(page.split("paidAttempt = null;", -1)).hasSize(4); // declaration + openPaid + success
+    }
+
+    /** Deep review B4: the same receipt file in a NEW notice is not money twice — it waits for the master. */
+    @Test
+    void theSameReceiptFileInANewNotice_waitsForTheMaster_nothingRecordedTwice() throws Exception {
+        jdbc.update("UPDATE users SET payout_card = ? WHERE id = ?", CARD, ownerId);
+        when(receiptReader.read(eq("image/png"), any())).thenReturn(new PaymentReceiptReader.Read(
+                new BigDecimal("10000.00"), "UAH", PaymentReceiptReader.Status.SUCCESS, today(), null, "1111", "Іван П."));
+        byte[] receipt = QrPng.of("receipt");
+
+        assertThat(notice(portalToken, "{\"amount\":10000}", receipt).statusCode()).isEqualTo(200);
+        assertThat(notice(portalToken, "{\"amount\":10000}", receipt).statusCode()).isEqualTo(200);
+
+        assertThat(moneyRows()).as("one paper — one payment").isOne();
+        assertThat(jdbc.queryForList("SELECT payment_status FROM project_messages WHERE project_id = ? ORDER BY created_at",
+                String.class, projectId)).containsExactly("RECORDED", "PENDING");
+    }
+
     @Test
     void aReceiptThatDoesNotMatchWaitsForTheMaster_whoConfirmsItOnce() throws Exception {
         jdbc.update("UPDATE users SET payout_card = ? WHERE id = ?", CARD, ownerId);

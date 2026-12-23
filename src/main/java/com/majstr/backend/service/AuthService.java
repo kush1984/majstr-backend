@@ -48,6 +48,7 @@ public class AuthService {
     private final AbuseLimits abuseLimits;
     private final GoogleIdTokens googleIdTokens;
     private final RefreshTokenRepository refreshTokenRepository;
+    private final com.majstr.backend.repository.TelegramLinkRepository telegramLinkRepository;
     private volatile String dummyHash;
 
     /**
@@ -167,6 +168,7 @@ public class AuthService {
             // Whole seconds, as a JWT's iat is: the token issued right after this must pass.
             user.setTokensValidAfter(Instant.now().truncatedTo(ChronoUnit.SECONDS));
             refreshTokenRepository.revokeAllForUser(user.getId());
+            dropUnprovenTelegram(user, telegramLinkRepository);
         }
         user.setGoogleSub(sub);
         // Google has just proved he owns this mailbox.
@@ -320,6 +322,17 @@ public class AuthService {
     public void logout(String refreshToken) {
         // Invalidate the refresh token server-side so it can't outlive the session.
         refreshTokenService.revoke(refreshToken);
+    }
+
+    /**
+     * An address nobody had confirmed may have been registered by someone else, and so may the Telegram on it
+     * (deep review B1, 2026-12-23): the sign-in Telegram and the bot's chat go with the password once the real
+     * owner proves the mailbox — else the squatter's Telegram still opens the account.
+     */
+    static void dropUnprovenTelegram(User user, com.majstr.backend.repository.TelegramLinkRepository links) {
+        user.setTelegramId(null);
+        user.setTelegramUsername(null);
+        links.findById(user.getId()).ifPresent(links::delete);
     }
 
     /** Package-private: {@link TelegramLoginService} opens an account the same way. */

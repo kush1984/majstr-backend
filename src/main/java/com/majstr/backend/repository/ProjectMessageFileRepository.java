@@ -15,6 +15,15 @@ import java.util.UUID;
 @Repository
 public interface ProjectMessageFileRepository extends JpaRepository<ProjectMessageFile, UUID> {
 
+    /** The receipts of this object's earlier «Я оплатив» of exactly this size — the only ones that can be the same file. */
+    @Query("""
+            SELECT f.storageKey FROM ProjectMessageFile f
+            WHERE f.message.project.id = :projectId
+              AND f.message.kind = com.majstr.backend.entity.MessageKind.PAYMENT
+              AND f.sizeBytes = :size
+            """)
+    List<String> findPaymentReceiptKeys(@Param("projectId") UUID projectId, @Param("size") long size);
+
     long countByMessageId(UUID messageId);
 
     /**

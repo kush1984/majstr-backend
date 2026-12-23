@@ -8,11 +8,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Daily downgrade of lapsed PRO subscriptions to FREE.
@@ -32,23 +32,55 @@ import java.util.List;
 public class BillingExpiryService {
 
     private final UserRepository userRepository;
+    private final org.springframework.transaction.PlatformTransactionManager transactionManager;
     private final BillingProperties props;
 
+    /**
+     * Each master in a transaction of his own (deep review, 2026-12-23): one transaction holding every expired
+     * master's row could deadlock with a payment that locks a payer and his referrer in the other order — and one
+     * failure would roll the whole night back.
+     */
     @Scheduled(cron = "${app.billing.expiry-cron:0 30 3 * * *}")
-    @Transactional
     public void downgradeExpired() {
         Instant now = Instant.now();
         // Grace only where a charge could still land; a trial has no card and nothing pending.
         Instant graceCutoff = now.minus(props.graceDays(), ChronoUnit.DAYS);
-        List<User> expired = userRepository.findExpiredSubscriptions(now, graceCutoff);
-        for (User user : expired) {
-            user.setPlan(Plan.FREE);
-            user.setPlanExpiresAt(null);
-            // Grace exhausted — stop retrying a card that never charged.
-            user.setAutoRenew(false);
+        // Ids only: an entity loaded here would be the copy findByIdForUpdate hands back, stale.
+        List<UUID> expired = userRepository.findExpiredSubscriptionIds(now, graceCutoff);
+        int downgraded = 0;
+        for (UUID id : expired) {
+            if (Boolean.TRUE.equals(Transactions.write(transactionManager, () -> downgrade(id, now, graceCutoff)))) {
+                downgraded++;
+            }
         }
-        if (!expired.isEmpty()) {
-            log.info("Downgraded {} expired PRO subscription(s) to FREE", expired.size());
+        if (downgraded > 0) {
+            log.info("Downgraded {} expired PRO subscription(s) to FREE", downgraded);
         }
+    }
+
+    /**
+     * Locked and read again (deep review B3): a payment that landed after the list was read has already extended
+     * him, and must not be undone by the stale copy.
+     */
+    private boolean downgrade(UUID id, Instant now, Instant graceCutoff) {
+        User user = userRepository.findByIdForUpdate(id).orElse(null);
+        if (user == null || !stillExpired(user, now, graceCutoff)) {
+            return false;
+        }
+        user.setPlan(Plan.FREE);
+        user.setPlanExpiresAt(null);
+        // Grace exhausted — stop retrying a card that never charged.
+        user.setAutoRenew(false);
+        return true;
+    }
+
+    /** {@code UserRepository#findExpiredSubscriptionIds}'s condition, for one row read under its lock. */
+    private static boolean stillExpired(User user, Instant now, Instant graceCutoff) {
+        Instant until = user.getPlanExpiresAt();
+        if (until == null) {
+            return false;
+        }
+        boolean renewable = user.isAutoRenew() && user.getCardToken() != null;
+        return renewable ? until.isBefore(graceCutoff) : until.isBefore(now);
     }
 }

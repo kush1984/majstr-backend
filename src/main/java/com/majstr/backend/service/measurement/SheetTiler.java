@@ -1,8 +1,8 @@
 package com.majstr.backend.service.measurement;
 
+import com.majstr.backend.pdf.SafePdf;
 import com.majstr.backend.service.ai.AiInput;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.rendering.ImageType;
 import org.apache.pdfbox.rendering.PDFRenderer;
@@ -83,7 +83,9 @@ final class SheetTiler {
      *         single-call path, never fail the import
      */
     static List<List<AiInput>> tiles(byte[] pdf, String instruction) {
-        try (PDDocument doc = Loader.loadPDF(pdf)) {
+        // Measured before rendering (deep review B7); a sheet over the limit is no fragments — the whole-page
+        // reading stands, nothing more goes to the model.
+        try (PDDocument doc = SafePdf.open(pdf, SafePdf.DRAWINGS)) {
             if (doc.getNumberOfPages() == 0) {
                 return List.of();
             }

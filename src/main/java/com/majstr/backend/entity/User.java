@@ -25,8 +25,14 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.UUID;
 
+/**
+ * {@code @DynamicUpdate} (deep review B3, 2026-12-23): an UPDATE writes only the columns this transaction changed. A
+ * profile save that loaded him before a payment landed would otherwise write the old plan, expiry, credits and card
+ * back over it; the billing writes themselves lock the row ({@code findByIdForUpdate}).
+ */
 @Entity
 @Table(name = "users")
+@org.hibernate.annotations.DynamicUpdate
 @Getter
 @Setter
 @Builder

@@ -1,5 +1,6 @@
 package com.majstr.backend.service.measurement;
 
+import com.majstr.backend.pdf.SafePdf;
 import com.majstr.backend.dto.MeasurementsResponse;
 import com.majstr.backend.dto.ProjectImportCommitRequest;
 import com.majstr.backend.dto.ProjectImportParseResponse;
@@ -16,9 +17,7 @@ import com.majstr.backend.service.ai.AiExtractors;
 import com.majstr.backend.service.ai.AiFlow;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.text.PDFTextStripper;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
 
@@ -306,10 +305,14 @@ public class ProjectImportService {
 
     /** Page-count cap for a document-block upload (the PWA splits sets page-by-page). */
     private void pageGuard(byte[] bytes) {
-        try (PDDocument doc = Loader.loadPDF(bytes)) {
+        // Measured too (deep review B7): a sheet that inflates past SafePdf.DRAWINGS is refused before any model sees it.
+        try (PDDocument doc = SafePdf.open(bytes, SafePdf.DRAWINGS)) {
             if (doc.getNumberOfPages() > MAX_PDF_PAGES) {
                 throw new CatalogImportException("error.import.too-many-pages");
             }
+        } catch (SafePdf.TooHeavy e) {
+            log.warn("PDF refused: {}", e.getMessage());
+            throw new CatalogImportException("error.import.pdf-too-heavy");
         } catch (CatalogImportException e) {
             throw e;
         } catch (Exception e) {
@@ -319,11 +322,14 @@ public class ProjectImportService {
 
     /** Text layer of the whole file, or null when unreadable (encrypted/corrupt → vision). */
     private String pdfText(byte[] bytes) {
-        try (PDDocument doc = Loader.loadPDF(bytes)) {
+        try (PDDocument doc = SafePdf.open(bytes, SafePdf.DRAWINGS)) {
             if (doc.getNumberOfPages() > MAX_PDF_PAGES) {
                 throw new CatalogImportException("error.import.too-many-pages");
             }
-            return dedupeDoubledText(new PDFTextStripper().getText(doc));
+            return dedupeDoubledText(SafePdf.text(doc, SafePdf.DRAWINGS));
+        } catch (SafePdf.TooHeavy e) {
+            log.warn("PDF refused: {}", e.getMessage());
+            throw new CatalogImportException("error.import.pdf-too-heavy");
         } catch (CatalogImportException e) {
             throw e;
         } catch (Exception e) {

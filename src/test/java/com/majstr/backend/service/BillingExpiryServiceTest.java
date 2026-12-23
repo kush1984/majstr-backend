@@ -31,7 +31,8 @@ class BillingExpiryServiceTest {
         BillingProperties props = new BillingProperties("", "https://api.monobank.ua",
                 new BigDecimal("299"), 30, new BigDecimal("1494"), new BigDecimal("2748"), 3,
                 "http://ret", "http://hook", true, 3, 30, 15, 3, new BigDecimal("149"), true);
-        return new BillingExpiryService(userRepository, props);
+        return new BillingExpiryService(userRepository,
+                org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class), props);
     }
 
     @Test
@@ -40,7 +41,8 @@ class BillingExpiryServiceTest {
                 .id(UUID.randomUUID()).email("m@x").plan(Plan.PRO)
                 .planExpiresAt(Instant.now().minus(5, ChronoUnit.DAYS))
                 .build();
-        given(userRepository.findExpiredSubscriptions(any(), any())).willReturn(List.of(lapsed));
+        given(userRepository.findExpiredSubscriptionIds(any(), any())).willReturn(List.of(lapsed.getId()));
+        given(userRepository.findByIdForUpdate(lapsed.getId())).willReturn(java.util.Optional.of(lapsed));
 
         service().downgradeExpired();
 
@@ -50,7 +52,7 @@ class BillingExpiryServiceTest {
 
     @Test
     void downgradeExpired_noExpiredSubscriptionsIsANoOp() {
-        given(userRepository.findExpiredSubscriptions(any(), any())).willReturn(List.of());
+        given(userRepository.findExpiredSubscriptionIds(any(), any())).willReturn(List.of());
 
         service().downgradeExpired(); // must not throw
     }
@@ -62,11 +64,11 @@ class BillingExpiryServiceTest {
         // a 5-day trial nearly nine days of PRO.
         ArgumentCaptor<Instant> nowArg = ArgumentCaptor.forClass(Instant.class);
         ArgumentCaptor<Instant> graceArg = ArgumentCaptor.forClass(Instant.class);
-        given(userRepository.findExpiredSubscriptions(any(), any())).willReturn(List.of());
+        given(userRepository.findExpiredSubscriptionIds(any(), any())).willReturn(List.of());
 
         service().downgradeExpired();
 
-        verify(userRepository).findExpiredSubscriptions(nowArg.capture(), graceArg.capture());
+        verify(userRepository).findExpiredSubscriptionIds(nowArg.capture(), graceArg.capture());
         assertThat(Duration.between(graceArg.getValue(), nowArg.getValue()).toDays()).isEqualTo(3);
     }
 }

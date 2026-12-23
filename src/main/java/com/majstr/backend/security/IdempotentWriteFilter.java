@@ -43,14 +43,17 @@ public class IdempotentWriteFilter extends OncePerRequestFilter {
     private static final int MAX_STORED_BYTES = 1024 * 1024;
     private static final long IN_FLIGHT_RETRY_SECONDS = 5;
 
-    private static final List<String> PATHS = List.of(
+    /** Package-private: {@code IdempotentPathsContractTest} freezes them for the PWA. */
+    static final List<String> PATHS = List.of(
             "/api/projects/*/photos",
             "/api/estimates/*/dictation/commit",
             "/api/estimates/*/receipt-items/commit",
             "/api/estimates/import/commit",
             "/api/projects/*/measurements/project/commit",
             "/api/projects/*/measurements/sketch/commit",
-            "/api/catalog/import/commit");
+            "/api/catalog/import/commit",
+            // «Перенести з іншої програми» (deep review B5): the PWA sends it through sendOnce like the others.
+            "/api/transfer/commit");
 
     private final AntPathMatcher matcher = new AntPathMatcher();
 

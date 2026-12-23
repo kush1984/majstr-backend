@@ -70,6 +70,7 @@ class TelegramLoginIntegrationTest extends IntegrationTestBase {
     @Autowired TelegramLinkRepository telegramLinkRepository;
     @Autowired JdbcTemplate jdbc;
     @Autowired Environment env;
+    @Autowired com.majstr.backend.service.PasswordResetService passwordResetService;
 
     private final AtomicReference<String> lastState = new AtomicReference<>();
     private long telegramId;
@@ -271,6 +272,82 @@ class TelegramLoginIntegrationTest extends IntegrationTestBase {
     }
 
     // ---- helpers --------------------------------------------------------------------------------------------
+
+    // ---- B1 / B2 (deep review 2026-12-23): a Telegram nobody proved to be the owner's never stays a way in ----
+
+    @Test
+    void aPasswordResetOfAnUnverifiedAccount_dropsTheTelegramSomeoneElseAttached_andProvesTheMailbox() {
+        User squatted = unverifiedWithTelegram();
+        String raw = "reset-" + UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at, created_at)
+                VALUES (gen_random_uuid(), ?, ?, now() + interval '1 hour', now())
+                """, squatted.getId(), TokenHash.of(raw));
+
+        passwordResetService.reset(raw, "NewPassw0rd!x");
+
+        User after = userRepository.findById(squatted.getId()).orElseThrow();
+        assertThat(after.isEmailVerified()).as("the reset letter reached the mailbox").isTrue();
+        assertThat(after.getTelegramId()).isNull();
+        assertThat(after.getTelegramUsername()).isNull();
+        assertThat(telegramLinkRepository.findById(squatted.getId())).isEmpty();
+        TelegramLoginResult squatter = login("secret-squatter", "good-code");
+        assertThat(squatter.auth()).as("the squatter's Telegram opens nothing").isNull();
+    }
+
+    @Test
+    void aPasswordResetOfAVerifiedAccount_keepsHisOwnTelegram() {
+        User master = master(true);
+        jdbc.update("UPDATE users SET telegram_id = ? WHERE id = ?", telegramId, master.getId());
+        String raw = "reset-" + UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at, created_at)
+                VALUES (gen_random_uuid(), ?, ?, now() + interval '1 hour', now())
+                """, master.getId(), TokenHash.of(raw));
+
+        passwordResetService.reset(raw, "NewPassw0rd!x");
+
+        assertThat(login("secret", "good-code").auth().user().id()).isEqualTo(master.getId());
+    }
+
+    @Test
+    void unlinkedTelegram_doesNotSignInThroughTheBotChatEither() {
+        User master = master(true);
+        jdbc.update("UPDATE users SET telegram_id = ?, telegram_username = 'petro_tg' WHERE id = ?", telegramId,
+                master.getId());
+        telegramLinkRepository.save(TelegramLink.builder().userId(master.getId()).chatId(telegramId)
+                .username("petro_tg").linkedAt(Instant.now()).build());
+
+        service.unlink(master.getId());
+
+        assertThat(login("secret", "good-code").auth()).isNull();
+    }
+
+    @Test
+    void theBotChat_neverOverwritesAnotherTelegramHeSignsInWith() {
+        User master = master(true);
+        long his = telegramId + 1;
+        jdbc.update("UPDATE users SET telegram_id = ? WHERE id = ?", his, master.getId());
+        telegramLinkRepository.save(TelegramLink.builder().userId(master.getId()).chatId(telegramId)
+                .username("other").linkedAt(Instant.now()).build());
+
+        TelegramLoginResult result = login("secret", "good-code");
+
+        assertThat(result.auth()).isNull();
+        assertThat(userRepository.findById(master.getId()).orElseThrow().getTelegramId()).isEqualTo(his);
+    }
+
+    private User unverifiedWithTelegram() {
+        String u = UUID.randomUUID().toString();
+        User user = userRepository.save(User.builder()
+                .email(u + "@example.com").emailCanonical(u + "@example.com").passwordHash("x")
+                .passwordSet(true).emailVerified(false).plan(Plan.FREE).role(Role.USER)
+                .telegramId(telegramId).telegramUsername("squatter")
+                .referralCode(u.substring(0, 10)).build());
+        telegramLinkRepository.save(TelegramLink.builder().userId(user.getId()).chatId(telegramId)
+                .username("squatter").linkedAt(Instant.now()).build());
+        return user;
+    }
 
     private TelegramLoginResult login(String browserSecret, String code) {
         service.start(hash(browserSecret), ip());

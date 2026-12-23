@@ -89,4 +89,18 @@ class DocumentReaderTest {
                 .isInstanceOf(CatalogImportException.class)
                 .hasMessage("error.import.unsupported");
     }
+
+    /** Deep review B7: an inflating document is refused with a message, never handed to the model as a PDF. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"lines", "string", "form"})
+    void anInflatingPdf_isRefused_notSentAsADocument(String bomb) throws Exception {
+        byte[] pdf = switch (bomb) {
+            case "lines" -> com.majstr.backend.pdf.PdfBombs.lines();
+            case "string" -> com.majstr.backend.pdf.PdfBombs.string();
+            default -> com.majstr.backend.pdf.PdfBombs.form();
+        };
+        assertThatThrownBy(() -> reader.read("koshtorys.pdf", "application/pdf", pdf, "Read it."))
+                .isInstanceOfSatisfying(com.majstr.backend.exception.CatalogImportException.class,
+                        e -> assertThat(e.getMessage()).contains("pdf-too-heavy"));
+    }
 }

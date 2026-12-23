@@ -43,6 +43,7 @@ public class PasswordResetService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final EmailService emailService;
     private final PasswordEncoder passwordEncoder;
+    private final com.majstr.backend.repository.TelegramLinkRepository telegramLinkRepository;
 
     /**
      * Mint a token and email a reset link — only if the address belongs to a real account.
@@ -79,6 +80,12 @@ public class PasswordResetService {
             throw new InvalidPasswordResetTokenException(INVALID_MSG);
         }
         User user = token.getUser();
+        if (!user.isEmailVerified()) {
+            // Whoever registered the address before its owner may have attached his Telegram (deep review B1).
+            AuthService.dropUnprovenTelegram(user, telegramLinkRepository);
+        }
+        // The reset link was opened from the mailbox: that proves it.
+        user.setEmailVerified(true);
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         user.setPasswordSet(true);
         token.setUsedAt(Instant.now());

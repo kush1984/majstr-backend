@@ -6,13 +6,9 @@ import com.majstr.backend.service.ai.AiFlow;
 import com.majstr.backend.service.ai.AiInput;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.pdfbox.Loader;
-import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.text.PDFTextStripper;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
-import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -27,8 +23,10 @@ import java.util.Map;
  * amount, who received it, when, and whether the bank says it went through. It only READS — whether
  * that matches the notice is {@link PaymentReceiptCheck}'s decision, in code, never the model's.
  *
- * <p>A bank app's PDF usually carries its text: that text is sent instead of the file, which is
- * cheaper and reads digits exactly. A scanned PDF goes whole; a photo or screenshot as an image.</p>
+ * <p>A PDF goes to the model whole, as a document, and is never opened here (deep review B7, 2026-12-23): the
+ * client who sends it is not signed in, and a PDF of a megabyte can inflate to gigabytes in a parser's fonts, object
+ * streams or page content — in our heap. A PDF over {@value #MAX_PDF_BYTES} bytes is not read at all; a photo or
+ * screenshot goes as an image.</p>
  *
  * <p>Throws like every extractor; the caller turns any failure into «не вдалося прочитати».</p>
  */
@@ -39,9 +37,8 @@ public class PaymentReceiptReader {
 
     private static final Map<String, Object> STRING = Map.of("type", "string");
     private static final Map<String, Object> NUMBER = Map.of("type", "number");
-    /** Less than this is a scan with a stray text layer, not the receipt's text. */
-    private static final int MIN_PDF_TEXT = 40;
-    private static final int MAX_PDF_TEXT = 6000;
+    /** A bank's receipt PDF is tens of kilobytes; past this it is not read, and the notice waits for the master. */
+    static final int MAX_PDF_BYTES = 3 * 1024 * 1024;
 
     private static final List<DateTimeFormatter> DATE_FORMATS = List.of(
             DateTimeFormatter.ISO_LOCAL_DATE,
@@ -58,31 +55,26 @@ public class PaymentReceiptReader {
 
     public enum Status { SUCCESS, IN_PROGRESS, FAILED, UNKNOWN }
 
+    /** A receipt PDF over {@link #MAX_PDF_BYTES}: not read, not sent to the model. */
+    public static final class TooLarge extends RuntimeException {
+        public TooLarge(int bytes) {
+            super("Receipt PDF of " + bytes + " bytes is over the limit");
+        }
+    }
+
     public Read read(String contentType, byte[] bytes) {
         List<AiInput> input;
         if ("application/pdf".equals(contentType)) {
-            String text = pdfText(bytes);
-            input = text != null
-                    ? AiInput.text("The receipt's text, extracted from its PDF:\n\n" + text)
-                    : AiInput.pdf(bytes, INSTRUCTION);
+            if (bytes.length > MAX_PDF_BYTES) {
+                throw new TooLarge(bytes.length);
+            }
+            input = AiInput.pdf(bytes, INSTRUCTION);
         } else if (contentType != null && contentType.startsWith("image/")) {
             input = AiInput.image(contentType, bytes, INSTRUCTION);
         } else {
             throw new AiExtractionException("error.ai.unavailable");
         }
         return parse(extractors.forFlow(AiFlow.PAYMENT_RECEIPT).requestJson(input, PROMPT, schema()));
-    }
-
-    private static String pdfText(byte[] bytes) {
-        try (PDDocument doc = Loader.loadPDF(bytes)) {
-            String text = new PDFTextStripper().getText(doc).strip();
-            if (text.length() < MIN_PDF_TEXT) {
-                return null;
-            }
-            return text.length() > MAX_PDF_TEXT ? text.substring(0, MAX_PDF_TEXT) : text;
-        } catch (IOException e) {
-            return null; // not a readable PDF: let the model look at it
-        }
     }
 
     @SuppressWarnings("unchecked")

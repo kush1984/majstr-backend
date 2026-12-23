@@ -324,14 +324,14 @@ public interface UserRepository extends JpaRepository<User, UUID> {
      * <p>The renewable branch matches {@code idx_users_auto_renew} exactly.
      */
     @Query("""
-            SELECT u FROM User u
+            SELECT u.id FROM User u
             WHERE u.planExpiresAt IS NOT NULL
               AND (
                     (u.autoRenew = true AND u.cardToken IS NOT NULL AND u.planExpiresAt < :graceCutoff)
                  OR ((u.autoRenew = false OR u.cardToken IS NULL) AND u.planExpiresAt < :now)
               )
             """)
-    List<User> findExpiredSubscriptions(@Param("now") Instant now,
+    List<UUID> findExpiredSubscriptionIds(@Param("now") Instant now,
                                         @Param("graceCutoff") Instant graceCutoff);
 
     /** Auto-renew subscriptions due a T-N warning email: opted in, tokenized, no

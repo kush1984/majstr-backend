@@ -35,10 +35,11 @@ class PasswordResetServiceTest {
     @Mock RefreshTokenRepository refreshTokenRepository;
     @Mock EmailService emailService;
     @Mock PasswordEncoder passwordEncoder;
+    @Mock com.majstr.backend.repository.TelegramLinkRepository telegramLinkRepository;
 
     private PasswordResetService service() {
         return new PasswordResetService(tokenRepository, userRepository, refreshTokenRepository,
-                emailService, passwordEncoder);
+                emailService, passwordEncoder, telegramLinkRepository);
     }
 
     @Test

@@ -1,11 +1,10 @@
 package com.majstr.backend.service.importer;
 
+import com.majstr.backend.pdf.SafePdf;
 import com.majstr.backend.exception.CatalogImportException;
 import com.majstr.backend.service.ai.AiInput;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.Row;
@@ -70,12 +69,16 @@ public class DocumentReader {
 
     /** The text layer, or null for a scan (or a file pdfbox cannot open — the model then tries). */
     private String pdfText(byte[] bytes) {
-        try (PDDocument doc = Loader.loadPDF(bytes)) {
+        try (PDDocument doc = SafePdf.open(bytes, SafePdf.DOCUMENT)) {
             if (doc.getNumberOfPages() > MAX_PDF_PAGES) {
                 throw new CatalogImportException("error.import.too-many-document-pages");
             }
-            String text = new PDFTextStripper().getText(doc).strip();
+            String text = SafePdf.text(doc, SafePdf.DOCUMENT).strip();
             return text.length() >= MIN_TEXT_LAYER ? text : null;
+        } catch (SafePdf.TooHeavy e) {
+            // Inflates past what a document holds (deep review B7): refused, and never sent to the model.
+            log.warn("PDF refused: {}", e.getMessage());
+            throw new CatalogImportException("error.import.pdf-too-heavy");
         } catch (CatalogImportException e) {
             throw e;
         } catch (Exception e) {

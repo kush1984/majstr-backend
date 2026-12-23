@@ -32,6 +32,7 @@ class GoogleSignInIntegrationTest extends IntegrationTestBase {
     @Autowired AuthService authService;
     @Autowired UserRepository userRepository;
     @Autowired RefreshTokenService refreshTokenService;
+    @Autowired com.majstr.backend.repository.TelegramLinkRepository telegramLinks;
 
     private String sub;
     private String email;
@@ -93,6 +94,25 @@ class GoogleSignInIntegrationTest extends IntegrationTestBase {
         assertThat(linked.getPasswordHash()).isNotEqualTo("x");
         assertThat(linked.getTokensValidAfter()).isNotNull();
         assertThatThrownBy(() -> authService.refresh(squatterSession)).isInstanceOf(RuntimeException.class);
+    }
+
+    @Test
+    void anUnverifiedAccountWithTheSameEmail_losesTheTelegramSomeoneElseAttachedToo() {
+        long squatterTelegram = java.util.concurrent.ThreadLocalRandom.current().nextLong(1_000_000L, 9_000_000_000L);
+        User existing = userRepository.save(User.builder()
+                .email(email).emailCanonical(email).passwordHash("x").plan(Plan.FREE).role(Role.USER)
+                .telegramId(squatterTelegram).telegramUsername("squatter")
+                .referralCode(UUID.randomUUID().toString().substring(0, 10)).build());
+        telegramLinks.save(com.majstr.backend.entity.TelegramLink.builder().userId(existing.getId())
+                .chatId(squatterTelegram).username("squatter").linkedAt(java.time.Instant.now()).build());
+
+        authService.signInWithGoogle(request());
+
+        User linked = userRepository.findById(existing.getId()).orElseThrow();
+        assertThat(linked.getTelegramId()).isNull();
+        assertThat(linked.getTelegramUsername()).isNull();
+        assertThat(telegramLinks.findById(existing.getId())).isEmpty();
+        assertThat(telegramLinks.findByChatId(squatterTelegram)).isEmpty();
     }
 
     @Test

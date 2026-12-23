@@ -263,7 +263,7 @@ class BillingServiceTest {
         given(paymentRepository.findByInvoiceId("inv-early")).willReturn(Optional.empty());
         given(paymentRepository.findById(payment.getId())).willReturn(Optional.of(payment));
         given(paymentRepository.claimForGrant(any(), any())).willReturn(1);
-        given(userRepository.findById(uid)).willReturn(Optional.of(user));
+        given(userRepository.findByIdForUpdate(uid)).willReturn(Optional.of(user));
 
         service(props("tok")).handleWebhook(("{\"invoiceId\":\"inv-early\",\"status\":\"success\",\"amount\":29900,"
                 + "\"reference\":\"" + payment.getId() + "\"}").getBytes(StandardCharsets.UTF_8), "sig");
@@ -317,7 +317,7 @@ class BillingServiceTest {
         given(monobankClient.invoiceStatus("inv1")).willReturn(Map.of("status", "success", "amount", 29900));
         given(paymentRepository.findByInvoiceId("inv1")).willReturn(Optional.of(payment));
         given(paymentRepository.claimForGrant(any(), any())).willReturn(1);
-        given(userRepository.findById(uid)).willReturn(Optional.of(user));
+        given(userRepository.findByIdForUpdate(uid)).willReturn(Optional.of(user));
 
         service(props("tok")).reconcile(payment);
 
@@ -361,7 +361,7 @@ class BillingServiceTest {
         given(monobankClient.publicKey()).willReturn("pk");
         given(paymentRepository.findByInvoiceId("inv1")).willReturn(Optional.of(payment));
         given(paymentRepository.claimForGrant(any(), any())).willReturn(1); // won the race
-        given(userRepository.findById(uid)).willReturn(Optional.of(user));
+        given(userRepository.findByIdForUpdate(uid)).willReturn(Optional.of(user));
 
         service(props("tok")).handleWebhook(body("inv1", "success", 29900), "sig");
 
@@ -385,7 +385,7 @@ class BillingServiceTest {
         given(monobankClient.publicKey()).willReturn("pk");
         given(paymentRepository.findByInvoiceId("inv1")).willReturn(Optional.of(payment));
         given(paymentRepository.claimForGrant(any(), any())).willReturn(1); // won the race
-        given(userRepository.findById(uid)).willReturn(Optional.of(user));
+        given(userRepository.findByIdForUpdate(uid)).willReturn(Optional.of(user));
 
         service(props("tok")).handleWebhook(body("inv1", "success", 29900), "sig");
 
@@ -443,7 +443,7 @@ class BillingServiceTest {
         given(signatureVerifier.verify(any(), any(), any())).willReturn(true);
         given(monobankClient.publicKey()).willReturn("pk");
         given(paymentRepository.findByInvoiceId("inv1")).willReturn(Optional.of(payment));
-        given(userRepository.findById(uid)).willReturn(Optional.of(user));
+        given(userRepository.findByIdForUpdate(uid)).willReturn(Optional.of(user));
         given(paymentRepository.claimForGrant(any(), any())).willReturn(0); // lost the race
 
         service(props("tok")).handleWebhook(body("inv1", "success", 29900), "sig");
@@ -532,9 +532,9 @@ class BillingServiceTest {
         given(monobankClient.publicKey()).willReturn("pk");
         given(paymentRepository.findByInvoiceId("inv1")).willReturn(Optional.of(payment));
         given(paymentRepository.claimForGrant(any(), any())).willReturn(1); // won the race
-        given(userRepository.findById(payerId)).willReturn(Optional.of(payer));
+        given(userRepository.findByIdForUpdate(payerId)).willReturn(Optional.of(payer));
         given(referralRewardRepository.existsByReferredUserId(payerId)).willReturn(false);
-        given(userRepository.findById(referrerId)).willReturn(Optional.of(referrer));
+        given(userRepository.findByIdForUpdate(referrerId)).willReturn(Optional.of(referrer));
 
         service(props("tok")).handleWebhook(body("inv1", "success", 29900), "sig");
 
@@ -561,14 +561,14 @@ class BillingServiceTest {
         given(monobankClient.publicKey()).willReturn("pk");
         given(paymentRepository.findByInvoiceId("inv2")).willReturn(Optional.of(payment));
         given(paymentRepository.claimForGrant(any(), any())).willReturn(1); // won the race
-        given(userRepository.findById(payerId)).willReturn(Optional.of(payer));
+        given(userRepository.findByIdForUpdate(payerId)).willReturn(Optional.of(payer));
         given(referralRewardRepository.existsByReferredUserId(payerId)).willReturn(true); // already rewarded
 
         service(props("tok")).handleWebhook(body("inv2", "success", 29900), "sig");
 
         // Second payment of an already-rewarded invitee grants nothing (one-time).
         verify(referralRewardRepository, never()).save(any());
-        verify(userRepository, never()).findById(referrerId);
+        verify(userRepository, never()).findByIdForUpdate(referrerId);
     }
 
     private User verifiedFreeUser(UUID id) {
@@ -778,7 +778,7 @@ class BillingServiceTest {
         given(monobankClient.publicKey()).willReturn("pk");
         given(paymentRepository.findByInvoiceId("inv-obj")).willReturn(Optional.of(payment));
         given(paymentRepository.claimForGrant(any(), any())).willReturn(1);
-        given(userRepository.findById(uid)).willReturn(Optional.of(user));
+        given(userRepository.findByIdForUpdate(uid)).willReturn(Optional.of(user));
 
         service(props("tok")).handleWebhook(body("inv-obj", "success", 14900), "sig");
 
@@ -832,7 +832,7 @@ class BillingServiceTest {
         given(monobankClient.publicKey()).willReturn("pk");
         given(paymentRepository.findByInvoiceId(payment.getInvoiceId())).willReturn(Optional.of(payment));
         given(paymentRepository.claimForGrant(any(), any())).willReturn(1);
-        given(userRepository.findById(user.getId())).willReturn(Optional.of(user));
+        given(userRepository.findByIdForUpdate(user.getId())).willReturn(Optional.of(user));
     }
 
     private static byte[] paidWithWallet(String invoiceId, String walletData) {

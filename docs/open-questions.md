@@ -24,6 +24,29 @@ one-line summary — keep the item in the file as a record.
 
 ## Architecture & operations
 
+### PDF bombs the import doors still do not measure (signed-in masters only)
+- **Status:** OPEN — known remainder of deep review B7 (2026-12-23)
+- **Since:** 2026-12-23
+- **Context:** `SafePdf` counts what a page draws (content, Form XObjects, annotation appearances) before the master's
+  imports parse it. At `-Xmx768m` a ~1 MB PDF still kills the heap when its 1.1 GB sits in a font program
+  (`FontFile2`), a `ToUnicode` map, or an object stream (`ObjStm` — inflated inside `Loader.loadPDF`, before any
+  measuring); a huge image inside a page may too. Client receipts are not affected: they are never opened by us.
+- **Notes / options:** load with a bounded stream cache (`MemoryUsageSetting` main-memory-only with a ceiling) so any
+  inflation past it fails as an IOException; or parse imports in a separate process with its own small heap.
+
+### CSP is still report-only: the Google tags are refused, not only Cloudflare
+- **Status:** IN_PROGRESS — decided 2026-12-23, its own PWA release before 31.12
+- **Since:** 2026-12-23 (deep review B6)
+- **Context:** `cspHeaders.test.ts` wants the policy enforced from 2026-12-31. Sentry's reports (30 days): the
+  Cloudflare beacon (300) AND the Google tags GTM loads on majstr.pro — connect www.google.com /
+  analytics.google.com / ad.doubleclick.net / stats.g.doubleclick.net, script googleads.g.doubleclick.net, img
+  www.google.com and per-country Google domains. Enforcing now cuts Google Ads conversions.
+- **Notes / options:** decided (owner): enforce; the Cloudflare beacon stays and is allowed (script-src
+  https://static.cloudflareinsights.com, connect-src https://cloudflareinsights.com); the Google origins are in
+  the policy since 12.12, plus img-src https://stats.g.doubleclick.net; www.google.<country> images stay blocked
+  on purpose. Before the release: `e2e-offline/csp.spec.ts` and by hand — Google sign-in, Telegram sign-in, a
+  payment, GTM. The date is not moved.
+
 ### The object card's progress reads the works axis one object at a time
 - **Status:** DEFERRED
 - **Since:** 2026-12-14 ([iteration-object-card-progress.md](iteration-object-card-progress.md))

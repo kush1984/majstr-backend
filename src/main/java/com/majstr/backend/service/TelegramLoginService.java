@@ -94,9 +94,11 @@ public class TelegramLoginService {
 
     private TelegramLoginResult signIn(TelegramOidc.Identity id) {
         Optional<User> found = userRepository.findByTelegramId(id.id())
-                // He linked the bot before: its private chat id IS his Telegram id.
+                // He linked the bot before: its private chat id IS his Telegram id — but never over ANOTHER
+                // Telegram he signs in with (deep review B2).
                 .or(() -> telegramLinkRepository.findByChatId(id.id())
-                        .flatMap(link -> userRepository.findById(link.getUserId())));
+                        .flatMap(link -> userRepository.findById(link.getUserId()))
+                        .filter(user -> user.getTelegramId() == null));
         if (found.isPresent()) {
             User user = found.get();
             user.setTelegramId(id.id());
@@ -173,6 +175,9 @@ public class TelegramLoginService {
             }
             user.setTelegramId(null);
             user.setTelegramUsername(null);
+            // The bot's chat id IS that Telegram id and signs in too (deep review B2): unlinking Telegram unlinks
+            // the bot as well, or the same Telegram walks straight back in.
+            telegramLinkRepository.findById(userId).ifPresent(telegramLinkRepository::delete);
             return null;
         });
         return status(userId);

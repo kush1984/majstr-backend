@@ -46,8 +46,7 @@ class BillingExpiryQueryIntegrationTest extends IntegrationTestBase {
         // Admin-granted PRO with no expiry at all.
         User granted = save(user("granted", Plan.PRO, null, false, null, null));
 
-        List<UUID> picked = userRepository.findExpiredSubscriptions(now, graceCutoff)
-                .stream().map(User::getId).toList();
+        List<UUID> picked = userRepository.findExpiredSubscriptionIds(now, graceCutoff);
 
         assertThat(picked)
                 .as("тріал закінчився — grace йому не належить, бо списувати нічого")
@@ -70,8 +69,7 @@ class BillingExpiryQueryIntegrationTest extends IntegrationTestBase {
         Instant now = Instant.now();
         User cancelled = save(user("cancelled", Plan.PRO, now.minus(Duration.ofHours(2)), false, "card-tok", null));
 
-        assertThat(userRepository.findExpiredSubscriptions(now, now.minus(GRACE_DAYS, ChronoUnit.DAYS)))
-                .extracting(User::getId)
+        assertThat(userRepository.findExpiredSubscriptionIds(now, now.minus(GRACE_DAYS, ChronoUnit.DAYS)))
                 .contains(cancelled.getId());
     }
 

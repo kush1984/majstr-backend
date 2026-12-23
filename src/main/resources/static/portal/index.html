@@ -1791,7 +1791,20 @@
         openDialog('payDialog');
     }
 
+    // One id per «Я оплатив» (deep review B4): a retry after a lost answer sends the same one, and the server answers
+    // with the notice it already made — never a second notice or a second payment. A fresh dialog, a fresh id.
+    let paidAttempt = null;
+    function uuid() {
+        if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+        const b = crypto.getRandomValues(new Uint8Array(16));
+        b[6] = (b[6] & 0x0f) | 0x40;
+        b[8] = (b[8] & 0x3f) | 0x80;
+        const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+        return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+    }
+
     function openPaid() {
+        paidAttempt = null;
         document.getElementById('paidError').hidden = true;
         openDialog('paidDialog');
         document.getElementById('paidAmount').focus();
@@ -1830,8 +1843,10 @@
         // The server reads the receipt before it answers (V217): a few seconds, so say what is happening.
         btn.textContent = files.length ? 'Перевіряємо квитанцію…' : 'Надсилаємо…';
         try {
+            if (!paidAttempt) paidAttempt = uuid();
             const form = new FormData();
             form.append('data', new Blob([JSON.stringify({
+                id: paidAttempt,
                 amount: raw,
                 comment: document.getElementById('paidComment').value.trim() || null
             })], { type: 'application/json' }));
@@ -1839,6 +1854,7 @@
             // No Content-Type on purpose — the browser sets it with the boundary.
             const resp = await fetch(payApi, { method: 'POST', body: form });
             if (resp.ok) {
+                paidAttempt = null;
                 closeDialog('paidDialog');
                 amountInput.value = '';
                 document.getElementById('paidFiles').value = '';

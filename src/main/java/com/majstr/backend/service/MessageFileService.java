@@ -21,6 +21,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -53,6 +54,40 @@ public class MessageFileService {
     public record StoredUpload(String key, String originalName, String contentType, long sizeBytes) {}
 
     private record Checked(MultipartFile file, byte[] content, AttachmentKind kind) {}
+
+    /**
+     * Whether any of these bytes is a receipt this object's client already sent with an earlier «Я оплатив»
+     * (deep review B4): compared by SHA-256 against the stored files of the same size. Read outside any transaction
+     * (storage I/O); a stored file that cannot be read is not proven the same.
+     */
+    public boolean anyAlreadySent(UUID projectId, List<byte[]> contents) {
+        for (byte[] content : contents) {
+            if (content == null) continue;
+            byte[] digest = sha256(content);
+            for (String key : fileRepository.findPaymentReceiptKeys(projectId, content.length)) {
+                try {
+                    Optional<InputStream> in = storage.open(key);
+                    if (in.isEmpty()) continue;
+                    try (InputStream stream = in.get()) {
+                        if (java.security.MessageDigest.isEqual(digest, sha256(stream.readAllBytes()))) {
+                            return true;
+                        }
+                    }
+                } catch (IOException e) {
+                    // unreadable: not proven the same
+                }
+            }
+        }
+        return false;
+    }
+
+    private static byte[] sha256(byte[] bytes) {
+        try {
+            return java.security.MessageDigest.getInstance("SHA-256").digest(bytes);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
 
     /**
      * Store the files that came with a message, outside any transaction. Every file is checked before

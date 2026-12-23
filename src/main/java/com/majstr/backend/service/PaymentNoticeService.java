@@ -36,6 +36,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -101,16 +102,31 @@ public class PaymentNoticeService {
             PayTo payTo = PayoutDetails.of(project.getOwner(), project);
             return new Expected(payTo.iban(), payTo.card(), project.getOwner().getId(), project.getId());
         });
+        // The same submission again (a retry after a lost answer): the first answer, nothing read or written twice.
+        Optional<QuestionResponse> sent = alreadySent(req.id(), expected.projectId());
+        if (sent.isPresent()) {
+            return sent.get();
+        }
         List<byte[]> contents = contentsOf(files);
+        // A receipt this object's client already sent once is not a second payment: it waits for the master.
+        boolean repeatedReceipt = messageFileService.anyAlreadySent(expected.projectId(), contents);
         List<MessageFileService.StoredUpload> uploads = messageFileService.store(files);
         PaymentReceiptCheck.Outcome outcome;
-        // The client is not signed in: the reading goes on the master's bill (iteration-assistant-1-ai-calls).
-        try (var ignored = AiCallContext.open(expected.ownerId(), expected.projectId(), AiCallContext.Actor.CLIENT)) {
-            outcome = checkReceipts(req.amount(), uploads, contents, expected);
+        if (repeatedReceipt) {
+            outcome = PaymentReceiptCheck.Outcome.no(REPEATED_RECEIPT);
+        } else {
+            // The client is not signed in: the reading goes on the master's bill (iteration-assistant-1-ai-calls).
+            try (var ignored = AiCallContext.open(expected.ownerId(), expected.projectId(), AiCallContext.Actor.CLIENT)) {
+                outcome = checkReceipts(req.amount(), uploads, contents, expected);
+            }
         }
         Saved saved;
         try {
             saved = Transactions.write(transactionManager, () -> save(token, req, uploads, senderIp, outcome));
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            // Two copies of one submission at once: the other one is the notice.
+            messageFileService.discard(uploads);
+            return alreadySent(req.id(), expected.projectId()).orElseThrow(() -> e);
         } catch (RuntimeException e) {
             messageFileService.discard(uploads);
             throw e;
@@ -213,6 +229,18 @@ public class PaymentNoticeService {
         return contents;
     }
 
+    static final String REPEATED_RECEIPT = "Цю квитанцію вже надсилали з порталу раніше — перевірте, чи оплата не записана двічі.";
+
+    /** The notice this submission id already made on this object, if any; an id of another object is ignored. */
+    private Optional<QuestionResponse> alreadySent(UUID id, UUID projectId) {
+        if (id == null) {
+            return Optional.empty();
+        }
+        return Transactions.read(transactionManager, () -> messageRepository.findById(id)
+                .filter(m -> m.getProject().getId().equals(projectId) && m.getKind() == MessageKind.PAYMENT)
+                .map(QuestionResponse::from));
+    }
+
     private Saved save(String token, PaymentNoticeRequest req,
                        List<MessageFileService.StoredUpload> uploads, String senderIp,
                        PaymentReceiptCheck.Outcome outcome) {
@@ -222,7 +250,10 @@ public class PaymentNoticeService {
             author = blankToNull(project.getClient().getFullName());
         }
         String comment = blankToNull(req.comment());
-        ProjectMessage message = messageRepository.save(ProjectMessage.builder()
+        // The submission's id is the notice's own, unless it is somebody else's already.
+        UUID id = req.id() != null && !messageRepository.existsById(req.id()) ? req.id() : null;
+        ProjectMessage message = messageRepository.saveAndFlush(ProjectMessage.builder()
+                .id(id)
                 .project(project)
                 .kind(MessageKind.PAYMENT)
                 .paymentAmount(req.amount())
