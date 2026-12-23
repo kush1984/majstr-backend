@@ -105,6 +105,12 @@ public class ProjectPortalService {
     public PortalStateResponse update(UUID projectId, List<UUID> estimateIds, UUID ownerId) {
         Project project = projectService.loadOwned(projectId, ownerId);
         requireSharable(project.getOwner(), false);
+        // An estimate with no position is not put before the client (deep review C4).
+        for (UUID id : estimateIds == null ? List.<UUID>of() : estimateIds) {
+            if (estimateRepository.hasNoLines(id)) {
+                throw EstimateService.emptyEstimate();
+            }
+        }
 
         // Publishing no longer flips DRAFT to SENT (review P1-13): the sheet publishes as it OPENS.
         // markSent / sendEmail do, once the link really left.

@@ -158,6 +158,7 @@ class ClientHandoverIntegrationTest extends IntegrationTestBase {
 
     @Test
     void theClientsDownloadIsCountedApart_andNeverAsTheMasters() throws Exception {
+        addLines(1); // an estimate with no position is not shared (deep review C4)
         HttpResponse<String> link = send("POST", "/api/estimates/" + estimateId + "/share", null, true);
         assertThat(link.statusCode()).as(link.body()).isEqualTo(201);
         String shareToken = match(Pattern.compile("\"token\"\\s*:\\s*\"([^\"]+)\""), link.body());

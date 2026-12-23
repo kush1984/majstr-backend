@@ -301,6 +301,34 @@ class FinalActIntegrationTest extends IntegrationTestBase {
         assertThat(projectRepository.findById(p.getId()).orElseThrow().getStatus()).isEqualTo(ProjectStatus.IN_PROGRESS);
     }
 
+    /** Deep review C1: a payment taken back (deleted or made smaller) re-opens the debt — COMPLETED waits again. */
+    @Test
+    void aPaymentDeletedOrReduced_afterCompletion_putsTheObjectBackToAwaitingPayment() throws Exception {
+        User owner = newOwner();
+        Project p = newProject(owner);
+        Estimate a = signedEstimateWithLine(p, "Штукатурка", "100.000", "145.00"); // 14 500
+        var paid = paymentService.addReceipt(p.getId(), owner.getId(), new com.majstr.backend.dto.PaymentReceiptRequest(
+                "Повна оплата", new BigDecimal("14500.00"), LocalDate.now(), false), null).get(0);
+        WorkActResponse fin = create(p, owner, WorkActKind.FINAL);
+        setSingleLine(fin.id(), owner, a, lineOf(a), "100.000");
+        workActService.signOffline(fin.id(), new WorkActSignOfflineRequest("Клієнт"), owner.getId());
+        assertThat(projectRepository.findById(p.getId()).orElseThrow().getStatus()).isEqualTo(ProjectStatus.COMPLETED);
+
+        // Made smaller: 4 500 owed again.
+        paymentService.editReceipt(p.getId(), paid.id(), owner.getId(), new com.majstr.backend.dto.PaymentReceiptEditRequest(
+                new BigDecimal("10000.00"), LocalDate.now(), "Повна оплата", false));
+        Project waiting = projectRepository.findById(p.getId()).orElseThrow();
+        assertThat(waiting.getStatus()).isEqualTo(ProjectStatus.AWAITING_PAYMENT);
+        assertThat(waiting.getCompletedAt()).isNull();
+
+        // Paid again in full: completed. Then deleted: waiting again.
+        paymentService.editReceipt(p.getId(), paid.id(), owner.getId(), new com.majstr.backend.dto.PaymentReceiptEditRequest(
+                new BigDecimal("14500.00"), LocalDate.now(), "Повна оплата", false));
+        assertThat(projectRepository.findById(p.getId()).orElseThrow().getStatus()).isEqualTo(ProjectStatus.COMPLETED);
+        paymentService.deleteReceipt(p.getId(), paid.id(), owner.getId());
+        assertThat(projectRepository.findById(p.getId()).orElseThrow().getStatus()).isEqualTo(ProjectStatus.AWAITING_PAYMENT);
+    }
+
     // ---- fixtures ---------------------------------------------------------------
 
     private WorkActResponse create(Project p, User owner, WorkActKind kind) {

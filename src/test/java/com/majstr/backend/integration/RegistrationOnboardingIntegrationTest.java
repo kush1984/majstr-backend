@@ -157,6 +157,10 @@ class RegistrationOnboardingIntegrationTest extends IntegrationTestBase {
                 "{\"name\":\"Обʼєкт\",\"address\":\"вул. Тестова 1\"}").body().get("id").asString();
         String estimateId = call("POST", "/api/projects/" + projectId + "/estimates", token,
                 "{\"name\":\"Кошторис\"}").body().get("id").asString();
+        // A position: an estimate with none is not shared (deep review C4).
+        assertThat(call("POST", "/api/estimates/" + estimateId + "/items", token,
+                "{\"type\":\"WORK\",\"name\":\"Роботи\",\"unit\":\"M2\",\"quantity\":1,\"unitPrice\":100}").status())
+                .isEqualTo(201);
 
         Answer share = call("POST", "/api/estimates/" + estimateId + "/share", token, null);
         assertThat(share.status()).isEqualTo(403);
@@ -280,6 +284,10 @@ class RegistrationOnboardingIntegrationTest extends IntegrationTestBase {
                 "{\"name\":\"Обʼєкт\",\"clientId\":\"%s\"}".formatted(clientId)).body().get("id").asString();
         String estimateId = call("POST", "/api/projects/" + projectId + "/estimates", token,
                 "{\"name\":\"Кошторис\"}").body().get("id").asString();
+        // A position: an estimate with none is not shared (deep review C4).
+        assertThat(call("POST", "/api/estimates/" + estimateId + "/items", token,
+                "{\"type\":\"WORK\",\"name\":\"Роботи\",\"unit\":\"M2\",\"quantity\":1,\"unitPrice\":100}").status())
+                .isEqualTo(201);
 
         assertThat(call("POST", "/api/estimates/" + estimateId + "/share", token, null).status())
                 .as("mint the link").isBetween(200, 201);

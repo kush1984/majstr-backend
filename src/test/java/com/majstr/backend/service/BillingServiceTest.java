@@ -373,6 +373,33 @@ class BillingServiceTest {
         verify(userRepository).save(user);
     }
 
+    /**
+     * Deep review C2: monobank reverses a payment that had already succeeded (a refund, a chargeback). The row
+     * says REVERSED — so it leaves the revenue, every figure of which counts SUCCESS — the admin is alerted, and
+     * PRO is NOT taken away automatically (that is the admin's call).
+     */
+    @Test
+    void webhook_reversedAfterSuccess_isRecorded_leavesRevenue_andKeepsPro() {
+        UUID uid = UUID.randomUUID();
+        User user = freeUser(uid);
+        user.setPlan(Plan.PRO);
+        Instant until = Instant.now().plus(20, ChronoUnit.DAYS);
+        user.setPlanExpiresAt(until);
+        Payment payment = pending(uid, "inv1");
+        payment.setStatus(PaymentStatus.SUCCESS);
+        payment.setPaidAt(Instant.now().minus(10, ChronoUnit.DAYS));
+        given(signatureVerifier.verify(any(), any(), any())).willReturn(true);
+        given(monobankClient.publicKey()).willReturn("pk");
+        given(paymentRepository.findByInvoiceId("inv1")).willReturn(Optional.of(payment));
+
+        service(props("tok")).handleWebhook(body("inv1", "reversed", 29900), "sig");
+
+        assertThat(payment.getStatus()).isEqualTo(PaymentStatus.REVERSED);
+        assertThat(user.getPlan()).isEqualTo(Plan.PRO);
+        assertThat(user.getPlanExpiresAt()).isEqualTo(until);
+        verify(userRepository, never()).save(any());
+    }
+
     @Test
     void webhook_success_stacksOntoStillActiveSubscription() {
         UUID uid = UUID.randomUUID();
@@ -548,6 +575,64 @@ class BillingServiceTest {
         assertThat(reward.getValue().getReferrerId()).isEqualTo(referrerId);
         assertThat(reward.getValue().getReferredUserId()).isEqualTo(payerId);
         assertThat(reward.getValue().getGrantedDays()).isEqualTo(30);
+    }
+
+    /** Deep review C3: a TEAM master who pays, or whose invitee pays, stays TEAM — the days stack, the plan stays. */
+    @Test
+    void team_staysTeam_whenHePays_andWhenHisInviteePays() {
+        UUID referrerId = UUID.randomUUID();
+        UUID payerId = UUID.randomUUID();
+        Instant referrerUntil = Instant.now().plus(5, ChronoUnit.DAYS);
+        Instant payerUntil = Instant.now().plus(10, ChronoUnit.DAYS);
+        User referrer = freeUser(referrerId);
+        referrer.setPlan(Plan.TEAM);
+        referrer.setPlanExpiresAt(referrerUntil);
+        User payer = freeUser(payerId);
+        payer.setPlan(Plan.TEAM);
+        payer.setPlanExpiresAt(payerUntil);
+        payer.setReferredByUserId(referrerId);
+        Payment payment = pending(payerId, "inv1");
+        given(signatureVerifier.verify(any(), any(), any())).willReturn(true);
+        given(monobankClient.publicKey()).willReturn("pk");
+        given(paymentRepository.findByInvoiceId("inv1")).willReturn(Optional.of(payment));
+        given(paymentRepository.claimForGrant(any(), any())).willReturn(1);
+        given(userRepository.findByIdForUpdate(payerId)).willReturn(Optional.of(payer));
+        given(referralRewardRepository.existsByReferredUserId(payerId)).willReturn(false);
+        given(userRepository.findByIdForUpdate(referrerId)).willReturn(Optional.of(referrer));
+
+        service(props("tok")).handleWebhook(body("inv1", "success", 29900), "sig");
+
+        assertThat(payer.getPlan()).isEqualTo(Plan.TEAM);
+        assertThat(payer.getPlanExpiresAt()).isCloseTo(payerUntil.plus(30, ChronoUnit.DAYS), within60s());
+        assertThat(referrer.getPlan()).isEqualTo(Plan.TEAM);
+        assertThat(referrer.getPlanExpiresAt()).isCloseTo(referrerUntil.plus(30, ChronoUnit.DAYS), within60s());
+    }
+
+    /** Deep review C3: a dateless TEAM referrer has nothing to extend — 0 days, like a dateless PRO; still TEAM. */
+    @Test
+    void team_datelessReferrer_getsZeroDays_andStaysTeam() {
+        UUID referrerId = UUID.randomUUID();
+        UUID payerId = UUID.randomUUID();
+        User referrer = freeUser(referrerId);
+        referrer.setPlan(Plan.TEAM);
+        User payer = freeUser(payerId);
+        payer.setReferredByUserId(referrerId);
+        Payment payment = pending(payerId, "inv1");
+        given(signatureVerifier.verify(any(), any(), any())).willReturn(true);
+        given(monobankClient.publicKey()).willReturn("pk");
+        given(paymentRepository.findByInvoiceId("inv1")).willReturn(Optional.of(payment));
+        given(paymentRepository.claimForGrant(any(), any())).willReturn(1);
+        given(userRepository.findByIdForUpdate(payerId)).willReturn(Optional.of(payer));
+        given(referralRewardRepository.existsByReferredUserId(payerId)).willReturn(false);
+        given(userRepository.findByIdForUpdate(referrerId)).willReturn(Optional.of(referrer));
+
+        service(props("tok")).handleWebhook(body("inv1", "success", 29900), "sig");
+
+        assertThat(referrer.getPlan()).isEqualTo(Plan.TEAM);
+        assertThat(referrer.getPlanExpiresAt()).isNull();
+        ArgumentCaptor<ReferralReward> reward = ArgumentCaptor.forClass(ReferralReward.class);
+        verify(referralRewardRepository).save(reward.capture());
+        assertThat(reward.getValue().getGrantedDays()).isZero();
     }
 
     @Test

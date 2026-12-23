@@ -475,6 +475,9 @@ public class BillingService {
             return;
         }
         if (payment.getStatus() == PaymentStatus.SUCCESS) {
+            if ("reversed".equals(status)) {
+                reversedAfterSuccess(payment);
+            }
             return; // idempotent — already granted
         }
         if (payment.getInvoiceId() == null) {
@@ -574,7 +577,10 @@ public class BillingService {
         Instant base = (user.getPlanExpiresAt() != null && user.getPlanExpiresAt().isAfter(now))
                 ? user.getPlanExpiresAt()
                 : now;
-        user.setPlan(Plan.PRO);
+        // TEAM is more than PRO: its days stack, the plan stays TEAM (deep review C3).
+        if (user.getPlan() != Plan.TEAM) {
+            user.setPlan(Plan.PRO);
+        }
         user.setPlanExpiresAt(base.plus(days, ChronoUnit.DAYS));
         user.setRenewReminderSentAt(null); // new cycle → allow one reminder
         userRepository.save(user);
@@ -598,7 +604,9 @@ public class BillingService {
         if (referrer == null) {
             return;
         }
-        boolean datelessPro = referrer.getPlan() == Plan.PRO && referrer.getPlanExpiresAt() == null;
+        // A dateless PRO or TEAM (admin-granted) has nothing to extend (deep review C3: TEAM too).
+        boolean datelessPro = (referrer.getPlan() == Plan.PRO || referrer.getPlan() == Plan.TEAM)
+                && referrer.getPlanExpiresAt() == null;
         int grantedDays = datelessPro ? 0 : props.referralRewardDays();
         if (!datelessPro) {
             extendPro(referrer, grantedDays);
@@ -611,6 +619,21 @@ public class BillingService {
                 .build());
         log.info("Referral reward: {} PRO day(s) to referrer {} for {}'s first payment (payment {})",
                 grantedDays, referrerId, payer.getEmail(), payment.getId());
+    }
+
+    /**
+     * Money that had come in went back (a refund, a chargeback — deep review C2). The row says REVERSED, which takes
+     * it out of the revenue (every figure counts SUCCESS); the admin is alerted through Sentry, as for every billing
+     * case that needs a person. PRO or an object credit is NOT taken away here: whether the master keeps it is the
+     * admin's call, not a webhook's.
+     */
+    private void reversedAfterSuccess(Payment payment) {
+        payment.setStatus(PaymentStatus.REVERSED);
+        log.error("Payment {} (invoice {}, {} ₴, kind {}) was REVERSED after it succeeded — PRO left as it is",
+                payment.getId(), payment.getInvoiceId(), payment.getAmount(), payment.getKind());
+        BackgroundErrors.capture("billing-reversed", new IllegalStateException(
+                "Payment " + payment.getId() + " reversed after success (" + payment.getAmount() + " UAH, "
+                        + payment.getKind() + ") — check the master's plan by hand"));
     }
 
     private void mark(Payment payment, PaymentStatus status) {

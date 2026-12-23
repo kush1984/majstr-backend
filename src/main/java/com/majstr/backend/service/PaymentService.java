@@ -144,7 +144,11 @@ public class PaymentService {
     @Transactional
     public void deleteReceipt(UUID objectId, UUID receiptId, UUID ownerId) {
         requireEconomy(objectId, ownerId);
-        receiptRepository.findByIdAndProjectId(receiptId, objectId).ifPresent(receiptRepository::delete);
+        receiptRepository.findByIdAndProjectId(receiptId, objectId).ifPresent(receipt -> {
+            receiptRepository.delete(receipt);
+            receiptRepository.flush(); // the debt below is read by a query: the delete must be in it
+            projectService.settleIfPaid(objectId);
+        });
     }
 
     private static String requireLabel(String label) {

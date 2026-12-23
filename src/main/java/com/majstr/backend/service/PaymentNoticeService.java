@@ -78,6 +78,7 @@ public class PaymentNoticeService {
     private final PaymentReceiptReader receiptReader;
     private final ProjectService projectService;
     private final PlatformTransactionManager transactionManager;
+    private final PaymentReceiptQuota receiptQuota;
 
     /** The messages screen's grace period, for the view this answers with ({@link MessageService}). */
     @Value("${app.message-files.grace-days:14}")
@@ -114,6 +115,9 @@ public class PaymentNoticeService {
         PaymentReceiptCheck.Outcome outcome;
         if (repeatedReceipt) {
             outcome = PaymentReceiptCheck.Outcome.no(REPEATED_RECEIPT);
+        } else if (!contents.isEmpty() && !receiptQuota.allows(expected.ownerId())) {
+            // This master's daily receipt readings are spent (deep review C5): not read, he checks it himself.
+            outcome = PaymentReceiptCheck.Outcome.no("Квитанцію не прочитано автоматично — перевірте надходження самі.");
         } else {
             // The client is not signed in: the reading goes on the master's bill (iteration-assistant-1-ai-calls).
             try (var ignored = AiCallContext.open(expected.ownerId(), expected.projectId(), AiCallContext.Actor.CLIENT)) {

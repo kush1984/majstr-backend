@@ -446,6 +446,10 @@ public class PublicEstimateService {
             // contractor-side guard, localized for the portal client.
             throw new EstimateSignedException();
         }
+        // No position, nothing to agree to (deep review C4).
+        if (estimateRepository.hasNoLines(estimate.getId())) {
+            throw EstimateService.emptyEstimate();
+        }
         // …and this must still be the estimate he was reading (B-61). An unsigned estimate stays
         // fully editable, so the master can retype a price, add a position or apply a discount
         // between the page load and the tap — and the signature would land on figures the client

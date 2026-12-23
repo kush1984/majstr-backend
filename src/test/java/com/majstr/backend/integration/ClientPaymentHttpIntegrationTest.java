@@ -246,6 +246,28 @@ class ClientPaymentHttpIntegrationTest extends IntegrationTestBase {
                 String.class, projectId)).containsExactly("RECORDED", "PENDING");
     }
 
+    /**
+     * Deep review C5: reading receipts goes on the master's bill, so it has a ceiling per master, not only the shared
+     * one — past it the receipt is not read and the notice waits for him; another master is not affected.
+     */
+    @Test
+    void pastTheMastersDailyReceiptReadings_theReceiptIsNotRead_andWaits() throws Exception {
+        jdbc.update("UPDATE users SET payout_card = ? WHERE id = ?", CARD, ownerId);
+        for (int i = 0; i < 30; i++) {
+            jdbc.update("""
+                    INSERT INTO ai_call (id, user_id, actor, flow, provider, model, duration_ms, status, created_at)
+                    VALUES (gen_random_uuid(), ?, 'CLIENT', 'PAYMENT_RECEIPT', 'anthropic', 'm', 1, 'OK', now() - interval '1 hour')
+                    """, ownerId);
+        }
+
+        assertThat(notice(portalToken, "{\"amount\":10000}", QrPng.of("receipt")).statusCode()).isEqualTo(200);
+
+        org.mockito.Mockito.verify(receiptReader, org.mockito.Mockito.never()).read(any(), any());
+        Map<String, Object> row = noticeRow();
+        assertThat(row.get("payment_status")).isEqualTo("PENDING");
+        assertThat(moneyRows()).isZero();
+    }
+
     @Test
     void aReceiptThatDoesNotMatchWaitsForTheMaster_whoConfirmsItOnce() throws Exception {
         jdbc.update("UPDATE users SET payout_card = ? WHERE id = ?", CARD, ownerId);

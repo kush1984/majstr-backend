@@ -367,7 +367,8 @@ public class ProjectService {
 
     /**
      * After a payment is recorded, edited or deleted: an object waiting for its money completes as soon
-     * as nothing is owed (V238) — an overpayment included. Owner-checked by the caller.
+     * as nothing is owed (V238) — an overpayment included; a completed one whose payment was taken back waits
+     * again (deep review C1). Owner-checked by the caller.
      */
     @Transactional
     public void settleIfPaid(UUID projectId) {
@@ -375,6 +376,11 @@ public class ProjectService {
             if (project.getStatus() == ProjectStatus.AWAITING_PAYMENT && debtCalculator.owes(projectId).signum() <= 0) {
                 applyCompletedAt(project, ProjectStatus.COMPLETED);
                 project.setStatus(ProjectStatus.COMPLETED);
+            } else if (project.getStatus() == ProjectStatus.COMPLETED && debtCalculator.owes(projectId).signum() > 0) {
+                // A payment taken back — deleted or made smaller (deep review C1): the debt is open again, so the
+                // object waits for it again instead of staying «Завершено» with money owed.
+                applyCompletedAt(project, ProjectStatus.AWAITING_PAYMENT);
+                project.setStatus(ProjectStatus.AWAITING_PAYMENT);
             }
         });
     }

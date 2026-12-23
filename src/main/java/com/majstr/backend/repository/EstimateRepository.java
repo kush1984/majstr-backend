@@ -18,6 +18,14 @@ import java.util.UUID;
 @Repository
 public interface EstimateRepository extends JpaRepository<Estimate, UUID> {
 
+    /**
+     * No position at all — not an offer (deep review C4): such an estimate is neither shared nor signed. A line at 0 ₴ is a
+     * position (owner, 2026-12-24).
+     * Asked this way round so that a mock that knows nothing answers «not empty».
+     */
+    @Query("SELECT count(i) = 0 FROM EstimateItem i WHERE i.estimate.id = :id")
+    boolean hasNoLines(@Param("id") UUID id);
+
     List<Estimate> findByProjectIdOrderByCreatedAtDesc(UUID projectId);
 
     /** Every client-price copy made from this estimate — read when the parent's lines are deleted,

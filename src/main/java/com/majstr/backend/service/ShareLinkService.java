@@ -164,6 +164,8 @@ public class ShareLinkService {
         } else {
             SendReadiness.masterSendsItself(owner);
         }
+        // After the name sheet, so a master is asked his name first and told about an empty estimate after.
+        estimateService.requireNotEmpty(estimate);
     }
 
     /** Sharing means the estimate is no longer a draft (feeds the "pending" metric / "Надіслано" badge). */

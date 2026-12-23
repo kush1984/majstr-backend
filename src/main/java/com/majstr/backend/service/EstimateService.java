@@ -1563,6 +1563,17 @@ public class EstimateService {
         estimate.setUpdatedAt(Instant.now());
     }
 
+    /** Deep review C4: an estimate with no position is not shared, published or signed. */
+    public void requireNotEmpty(Estimate estimate) {
+        if (estimateRepository.hasNoLines(estimate.getId())) {
+            throw emptyEstimate();
+        }
+    }
+
+    public static WorkActConflictException emptyEstimate() {
+        return new WorkActConflictException("error.estimate.empty", "ESTIMATE_EMPTY");
+    }
+
     Estimate loadOwned(UUID estimateId, UUID ownerId) {
         Estimate estimate = estimateRepository.findById(estimateId)
                 .orElseThrow(() -> new ResourceNotFoundException("Estimate not found: " + estimateId));
