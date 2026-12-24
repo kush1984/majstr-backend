@@ -1092,6 +1092,8 @@ one-line summary — keep the item in the file as a record.
   unsubscribe link in each. The policy does not mention them yet — add a line (what, how often, how to opt out).
 - **Update (2026-10-31):** the Telegram bot (majster-bot, V211) — messages to it are stored by Telegram on its
   servers and by us as `inbox_entry.raw_text`; the policy needs a line on both, and on deleting them.
+- **Update (2026-12-24):** Telegram gzips its key set unasked; `TelegramOidc.textOf` unpacks both answers (every
+  sign-in was 401 until then). A refused key refresh is only a WARN — worth a `BackgroundErrors.capture` if it bites again.
 - **Update (2026-12-22):** «Увійти через Telegram» (V244) — the policy now names the Telegram id, name and username
   we keep (no photo) and the bot's chat when he allowed it to write.
 

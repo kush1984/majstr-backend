@@ -17,6 +17,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -35,6 +36,7 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.zip.GZIPInputStream;
 
 /**
  * Telegram's own «Log in with Telegram» (OpenID Connect, https://core.telegram.org/bots/telegram-login):
@@ -257,17 +259,17 @@ public class TelegramOidc {
         String basic = Base64.getEncoder().encodeToString(
                 (botId + ":" + clientSecret).getBytes(StandardCharsets.UTF_8));
         try (HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()) {
-            HttpResponse<String> response = http.send(HttpRequest.newBuilder(URI.create(TOKEN))
+            HttpResponse<byte[]> response = http.send(HttpRequest.newBuilder(URI.create(TOKEN))
                             .timeout(Duration.ofSeconds(10))
                             .header("Authorization", "Basic " + basic)
                             .header("Content-Type", "application/x-www-form-urlencoded")
                             .POST(HttpRequest.BodyPublishers.ofString(form(body)))
                             .build(),
-                    HttpResponse.BodyHandlers.ofString());
+                    HttpResponse.BodyHandlers.ofByteArray());
             if (response.statusCode() != 200) {
                 throw new IllegalStateException("Telegram token endpoint answered " + response.statusCode());
             }
-            return response.body();
+            return textOf(response.body());
         } catch (IOException e) {
             throw new IllegalStateException("Telegram token endpoint unreachable", e);
         } catch (InterruptedException e) {
@@ -276,15 +278,30 @@ public class TelegramOidc {
         }
     }
 
+    /**
+     * Telegram gzips its answers whether asked or not (2026-12-24), and Java's HttpClient never unpacks a body:
+     * gzip's two magic bytes mean «unpack», anything else is the UTF-8 text itself.
+     */
+    static String textOf(byte[] body) {
+        if (body.length > 1 && (body[0] & 0xFF) == 0x1F && (body[1] & 0xFF) == 0x8B) {
+            try (GZIPInputStream in = new GZIPInputStream(new ByteArrayInputStream(body))) {
+                return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            } catch (IOException e) {
+                throw new IllegalStateException("Telegram sent a broken gzip body", e);
+            }
+        }
+        return new String(body, StandardCharsets.UTF_8);
+    }
+
     private static String fetchKeysFromTelegram() {
         try (HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()) {
-            HttpResponse<String> response = http.send(
+            HttpResponse<byte[]> response = http.send(
                     HttpRequest.newBuilder(URI.create(JWKS)).timeout(Duration.ofSeconds(5)).GET().build(),
-                    HttpResponse.BodyHandlers.ofString());
+                    HttpResponse.BodyHandlers.ofByteArray());
             if (response.statusCode() != 200) {
                 throw new IllegalStateException("Telegram keys answered " + response.statusCode());
             }
-            return response.body();
+            return textOf(response.body());
         } catch (IOException e) {
             throw new IllegalStateException("Telegram keys unreachable", e);
         } catch (InterruptedException e) {

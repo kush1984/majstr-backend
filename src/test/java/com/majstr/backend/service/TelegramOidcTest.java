@@ -97,6 +97,21 @@ class TelegramOidcTest {
     }
 
     @Test
+    void telegramsGzippedAnswerIsReadAsText_andAPlainOneAsIs() throws Exception {
+        // 2026-12-24: Telegram gzips its keys whether asked or not, and Java's HttpClient does not unpack them —
+        // the keys never parsed and every sign-in came back 401.
+        String keys = jwks("k1", (RSAPublicKey) TELEGRAM.getPublic());
+        java.io.ByteArrayOutputStream packed = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.GZIPOutputStream gz = new java.util.zip.GZIPOutputStream(packed)) {
+            gz.write(keys.getBytes(StandardCharsets.UTF_8));
+        }
+
+        assertThat(TelegramOidc.textOf(packed.toByteArray())).isEqualTo(keys);
+        assertThat(TelegramOidc.textOf("{\"id_token\":\"Іван\"}".getBytes(StandardCharsets.UTF_8)))
+                .isEqualTo("{\"id_token\":\"Іван\"}");
+    }
+
+    @Test
     void theSignInAddressAsksForThisBotTheBotAccessScopeAndS256() {
         String url = oidc.authorizeUrl("st", "ch", "nn");
         Map<String, String> q = query(url);

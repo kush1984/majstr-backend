@@ -83,6 +83,16 @@ denylist) still controls the tab and meets the return. `beginTelegramLogin` now 
 to Telegram by itself (`resumeTelegramLoginAfterUpdate`, loaded only when marked). The mark is dropped right before
 the tab leaves, and on a failed start, so the sign-in never runs twice.
 
+## Bug: every sign-in refused — Telegram gzips its keys (2026-12-24)
+
+Owner: «Не вдалося увійти через Telegram». The start was fine (prod answered Telegram's address), the return was
+refused: `oauth.telegram.org/.well-known/jwks.json` now answers gzipped whether asked or not, and Java's
+`HttpClient` never unpacks a body — `BodyHandlers.ofString()` read the gzip bytes as text, the key set never parsed
+(only a WARN «Could not refresh Telegram signing keys»), no key matched the token's `kid` → 401 → the PWA's
+`auth.telegramFailed`. Fix: both calls to Telegram (keys and token) read bytes and go through
+`TelegramOidc.textOf` — gzip's magic bytes `1f 8b` mean unpack, anything else is UTF-8 as before.
+`TelegramOidcTest.telegramsGzippedAnswerIsReadAsText_andAPlainOneAsIs` (red with the unpacking switched off).
+
 ## Real phones — to do before switching it on
 
 | Where | Result | Note |
