@@ -62,6 +62,17 @@ class UpgradeEventServiceTest {
     }
 
     @Test
+    void recordInterest_fromThePlusDoor_keepsItsTrigger_thePlainFormHasNone() {
+        service.recordInterest(userId, "розбір дизайн-проєкту", "PRO_PLUS");
+        service.recordInterest(userId, "команда");
+
+        ArgumentCaptor<UpgradeEvent> captor = ArgumentCaptor.forClass(UpgradeEvent.class);
+        verify(repository, org.mockito.Mockito.times(2)).save(captor.capture());
+        assertThat(captor.getAllValues().get(0).getTriggerSource()).isEqualTo("PRO_PLUS");
+        assertThat(captor.getAllValues().get(1).getTriggerSource()).isNull();
+    }
+
+    @Test
     void interestStats_aggregatesAndSortsByTriggerDesc() {
         given(repository.countDistinctUsersByType(UpgradeEventType.CLICK)).willReturn(5L);
         given(repository.countByType(UpgradeEventType.CLICK)).willReturn(12L);

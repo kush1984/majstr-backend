@@ -740,6 +740,10 @@ public class EstimateService {
         estimate.setSignerName(null);
         estimate.setSignerPhone(null);
         estimate.setSignerIp(null);
+        estimate.setAgreedOffline(false);
+        // Not «sent», not «seen» while he edits it: «Клієнт мовчить» and «Надіслано текстом» start over at the next send.
+        estimate.setSentAt(null);
+        estimateRepository.clearClientMarks(estimate.getId());
         estimate.setReopenedAt(Instant.now());
         estimate.setReopenedBy(reopenedBy);
     }
@@ -1124,6 +1128,63 @@ public class EstimateService {
                     .build());
         }
         fileTypedLines(toSave, existing, estimate.getProject().getOwner());
+        itemRepository.saveAll(toSave);
+        return recalculatedResponse(estimate);
+    }
+
+    /**
+     * One line «Скласти кошторис» made from the measurements (iteration-assistant-3). {@code catalogItemId} = his row
+     * it is (its description, note and trade are copied, as at a catalog add); null = a library name he has no row
+     * for. {@code refs} = the measured elements whose sum IS the quantity (the server's {@code sumForRefs}, as
+     * «Взяти із замірів»); empty = {@code quantity} as given (a count he confirmed).
+     */
+    /** {@code type} — null = WORK (every line the sketch plans); a line replaced by a MATERIAL row keeps MATERIAL. */
+    public record MeasuredLine(UUID catalogItemId, String name, String category, Unit unit, BigDecimal quantity,
+                               BigDecimal unitPrice, List<UUID> refs, String room, ItemType type) {
+        public MeasuredLine(UUID catalogItemId, String name, String category, Unit unit, BigDecimal quantity,
+                            BigDecimal unitPrice, List<UUID> refs, String room) {
+            this(catalogItemId, name, category, unit, quantity, unitPrice, refs, room, null);
+        }
+
+        ItemType typeOrWork() {
+            return type != null ? type : ItemType.WORK;
+        }
+    }
+
+    /**
+     * Appends the lines of «Скласти кошторис» in one transaction, in the given order after the current last line.
+     * A signed estimate is refused (409) like every item write.
+     */
+    @Transactional
+    public EstimateResponse appendMeasured(UUID estimateId, List<MeasuredLine> lines, UUID ownerId) {
+        Estimate estimate = loadOwned(estimateId, ownerId);
+        requireNotSigned(estimate);
+        List<EstimateItem> existing = itemRepository.findByEstimateIdOrderBySortOrderAscIdAsc(estimateId);
+        int sortOrder = existing.stream().mapToInt(EstimateItem::getSortOrder).max().orElse(-1) + 1;
+        List<EstimateItem> toSave = new ArrayList<>();
+        for (MeasuredLine in : lines) {
+            CatalogItem source = in.catalogItemId() == null ? null : catalogService.loadOwned(in.catalogItemId(), ownerId);
+            boolean measured = in.refs() != null && !in.refs().isEmpty();
+            BigDecimal quantity = measured
+                    ? measurementService.sumForRefs(estimate.getProject().getId(), in.refs(), in.unit())
+                    : in.quantity();
+            toSave.add(EstimateItem.builder()
+                    .estimate(estimate)
+                    .type(in.typeOrWork())
+                    .name(in.name().trim())
+                    .category(CatalogService.normalizeCategory(in.category()))
+                    .trade(source != null ? source.getTrade() : typedLineTrade(in.name(), in.typeOrWork(), in.unit(), estimate, null))
+                    .description(source != null ? source.getDescription() : null)
+                    .note(source != null ? source.getNote() : null)
+                    .unit(in.unit())
+                    .quantity(quantity.setScale(QUANTITY_SCALE, MONEY_ROUNDING))
+                    .unitPrice(in.unitPrice().setScale(MONEY_SCALE, MONEY_ROUNDING))
+                    .measurementRefs(measured ? MeasurementRefs.format(in.refs()) : null)
+                    .quantityManual(false)
+                    .room(normalize(in.room()))
+                    .sortOrder(sortOrder++)
+                    .build());
+        }
         itemRepository.saveAll(toSave);
         return recalculatedResponse(estimate);
     }
@@ -1849,7 +1910,8 @@ public class EstimateService {
                 // a draft copy has no signed acts against it, and an ordinary estimate no margin.
                 crewMargin(estimate, items),
                 estimate.getKind(),
-                reopenGuard.blockOf(estimate)
+                reopenGuard.blockOf(estimate),
+                estimate.isAgreedOffline()
         );
     }
 

@@ -42,6 +42,9 @@ public enum Feature {
     /** «Ціни по областях» — another oblast's prices for every work in his catalog
      *  (plan-regional-prices.md, step 2). The price hint under the price field stays FREE. */
     REGIONAL_PRICES,
+    /** «Друге око» in full on the assistant's «Перевірка» (iteration-assistant-2b): every hint and «Додати все».
+     *  FREE sees a teaser — the count, the sum and the two most useful hints — never an empty screen. */
+    SECOND_EYE,
     /** «Розмітка на фото» — sizes, openings and points drawn over an object photo (PRO+, owner
      *  2026-12-07). The admin's beta flag still opens it for anyone; ask {@link PhotoMarkupAccess}. */
     PHOTO_MARKUP

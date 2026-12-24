@@ -42,7 +42,8 @@ public class UpgradeController {
     @PostMapping("/interest")
     public ResponseEntity<Void> interest(@Valid @RequestBody(required = false) UpgradeInterestRequest req,
                                          @AuthenticationPrincipal UserPrincipal principal) {
-        upgradeEventService.recordInterest(principal.id(), req != null ? req.reason() : null);
+        upgradeEventService.recordInterest(principal.id(), req != null ? req.reason() : null,
+                req != null ? req.trigger() : null);
         return ResponseEntity.noContent().build();
     }
 }

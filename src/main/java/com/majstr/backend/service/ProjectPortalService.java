@@ -170,6 +170,7 @@ public class ProjectPortalService {
         for (Estimate estimate : estimateRepository.findByProjectIdOrderByCreatedAtDesc(projectId)) {
             if (estimate.isPortalVisible() && estimate.getStatus() == EstimateStatus.DRAFT) {
                 estimate.setStatus(EstimateStatus.SENT);
+                estimate.setSentAt(java.time.Instant.now());
             }
         }
     }

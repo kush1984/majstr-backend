@@ -46,5 +46,19 @@ public record EstimateResponse(
         EstimateKind kind,
         /** Why this SIGNED estimate cannot be reopened now, and what to do — null when it can (or
          *  is not signed). The editor shows it instead of offering a button that would refuse. */
-        ReopenBlock reopenBlock
-) {}
+        ReopenBlock reopenBlock,
+        /** SIGNED by his «Погоджено усно» (V250), not by the client online — the editor says so. */
+        boolean agreedOffline
+) {
+    /** Callers that build a response outside the agreement flow (tests, imports): not agreed offline. */
+    public EstimateResponse(UUID id, UUID projectId, String name, EstimateStatus status, LocalDate validUntil,
+                            String notes, String qualityNote, Instant createdAt, Instant updatedAt, Instant signedAt,
+                            List<EstimateItemResponse> items, BigDecimal worksSubtotal, BigDecimal materialsSubtotal,
+                            BigDecimal total, BigDecimal depositAmount, BigDecimal balance,
+                            List<UUID> sourceEstimateIds, CrewMarginResponse crewMargin, EstimateKind kind,
+                            ReopenBlock reopenBlock) {
+        this(id, projectId, name, status, validUntil, notes, qualityNote, createdAt, updatedAt, signedAt, items,
+                worksSubtotal, materialsSubtotal, total, depositAmount, balance, sourceEstimateIds, crewMargin, kind,
+                reopenBlock, false);
+    }
+}

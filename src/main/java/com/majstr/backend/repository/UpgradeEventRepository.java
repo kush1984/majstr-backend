@@ -31,7 +31,7 @@ public interface UpgradeEventRepository extends JpaRepository<UpgradeEvent, UUID
 
     /** Warm leads: each INTEREST submission with the user's contact, newest first. */
     @Query("""
-            SELECT new com.majstr.backend.dto.UpgradeLead(u.id, u.email, u.fullName, e.reason, e.createdAt)
+            SELECT new com.majstr.backend.dto.UpgradeLead(u.id, u.email, u.fullName, e.reason, e.createdAt, e.triggerSource)
             FROM UpgradeEvent e, com.majstr.backend.entity.User u
             WHERE u.id = e.userId AND e.type = com.majstr.backend.entity.UpgradeEventType.INTEREST
             ORDER BY e.createdAt DESC

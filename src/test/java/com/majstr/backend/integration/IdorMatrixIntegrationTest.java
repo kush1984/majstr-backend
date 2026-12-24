@@ -87,11 +87,14 @@ class IdorMatrixIntegrationTest extends IntegrationTestBase {
     private static final String MULTIPART = "multipart/form-data; boundary=" + BOUNDARY;
 
     /**
-     * Routes carrying a path variable that is not an owned id. Empty on purpose — every id-bearing
-     * {@code /api} route today is owner-scoped. ({@code GET /api/files/**} is authorised by the
+     * Routes carrying a path variable that is not an owned id. ({@code GET /api/files/**} is authorised by the
      * storage key itself and carries no path variable, so the filter below never reaches it.)
+     * <ul>
+     *   <li>{@code PUT /api/nudges/prefs/{kind}} — {@code kind} names a nudge kind (CLIENT_SILENT …), not a row; the
+     *   switch is written under the caller's own id only (iteration-assistant-4).</li>
+     * </ul>
      */
-    private static final Set<String> EXEMPT = Set.of();
+    private static final Set<String> EXEMPT = Set.of("PUT /api/nudges/prefs/{kind}");
 
     // ---- bodies ----------------------------------------------------------------
     // Each is the MINIMUM that passes bean validation, because the assertion below refuses 400:
@@ -360,6 +363,17 @@ class IdorMatrixIntegrationTest extends IntegrationTestBase {
         c.add(json("PUT", "/api/estimates/{id}/manual-close",
                 "{\"lines\":[{\"estimateItemId\":\"" + a.estimateItem + "\",\"quantity\":1}]}", a.estimate));
         c.add(post("/api/estimates/{id}/reopen", a.estimate));
+        // «Погоджено усно» and the nudges (iteration-assistant-4): the victim's estimate must stay unsigned / unmuted.
+        c.add(post("/api/estimates/{id}/agree-offline", a.estimate));
+        for (String verb : List.of("snooze", "mute", "unmute")) {
+            c.add(new Case("POST", "/api/nudges/{kind}/{entityId}/" + verb,
+                    "/api/nudges/CLIENT_SILENT/" + a.estimate + "/" + verb, null, null,
+                    "SELECT count(*)::text FROM nudge_state WHERE entity_id = ?", a.estimate));
+        }
+        c.add(new Case("POST", "/api/nudges/{kind}/{entityId}/acted",
+                "/api/nudges/ACT_NOT_SIGNED/" + a.act + "/acted",
+                "{\"action\":\"REMIND_CLIENT\"}".getBytes(StandardCharsets.UTF_8), JSON,
+                "SELECT count(*)::text FROM nudge_event WHERE entity_id = ?", a.act));
         c.add(json("PATCH", "/api/estimates/{id}/count-in-economy", B_COUNT_IN_ECONOMY, a.estimate));
         c.add(post("/api/estimates/{id}/dismiss-superseded", a.estimate));
         c.add(get("/api/estimates/{id}/pdf", a.estimate));
@@ -410,6 +424,38 @@ class IdorMatrixIntegrationTest extends IntegrationTestBase {
         c.add(json("PUT", "/api/estimates/{estimateId}/materials/tile-layouts/{itemId}",
                 B_TILE_LAYOUT, a.estimate, a.estimateItem));
         c.add(del("/api/estimates/{estimateId}/materials/tile-layouts/{itemId}", a.estimate, a.estimateItem));
+
+        // --- the assistant (iteration-assistant-2a) on a foreign run --------------
+        c.add(get("/api/assistant/sessions/{id}", a.assistantSession));
+        c.add(post("/api/assistant/sessions/{id}/run", a.assistantSession));
+        c.add(json("POST", "/api/assistant/sessions/{id}/project", "{\"projectId\":null}", a.assistantSession));
+        c.add(json("POST", "/api/assistant/sessions/{id}/back", "{\"step\":\"PRICE\"}", a.assistantSession));
+        c.add(json("POST", "/api/assistant/sessions/{id}/answers", "{\"key\":\"q1\",\"skip\":true}", a.assistantSession));
+        c.add(post("/api/assistant/sessions/{id}/to-send", a.assistantSession));
+        c.add(post("/api/assistant/sessions/{id}/to-check", a.assistantSession));
+        c.add(json("POST", "/api/assistant/sessions/{id}/lines/{itemId}", "{\"quantity\":2}",
+                a.assistantSession, a.estimateItem));
+        c.add(json("POST", "/api/assistant/sessions/{id}/hints/{hintId}", "{\"accept\":false}",
+                a.assistantSession, a.assistantHint));
+        c.add(post("/api/assistant/sessions/{id}/hints/accept-all", a.assistantSession));
+        c.add(get("/api/assistant/sessions/{id}/client-text", a.assistantSession));
+        c.add(json("POST", "/api/assistant/sessions/{id}/sent", "{\"as\":\"TEXT\"}", a.assistantSession));
+        c.add(post("/api/assistant/sessions/{id}/dismiss", a.assistantSession));
+        // «Це не та робота» (iteration-assistant-6): A's run, or B's run pointed at A's catalog row.
+        c.add(json("POST", "/api/assistant/sessions/{id}/lines/{itemId}/replace",
+                "{\"catalogItemId\":\"" + a.catalogItem + "\"}", a.assistantSession, a.estimateItem));
+        c.add(new Case("POST", "/api/assistant/sessions/{id}/questions/{key}/replace",
+                "/api/assistant/sessions/" + a.assistantSession + "/questions/q1/replace",
+                ("{\"catalogItemId\":\"" + a.catalogItem + "\"}").getBytes(StandardCharsets.UTF_8), JSON, null, null));
+        c.add(post("/api/assistant/sessions/{id}/undo", a.assistantSession));
+        // «Помічник запам'ятав»: deletes scoped to the caller — a foreign id is a no-op, the witness proves it.
+        c.add(watching(del("/api/assistant/memory/words/{id}", a.synonym), "catalog_item_synonym", a.synonym));
+        c.add(watching(del("/api/assistant/memory/muted/{id}", a.hintMute), "assistant_hint_mute", a.hintMute));
+        // «Скласти кошторис» from a foreign object's measurements (iteration-assistant-3): the id rides in the query / body.
+        c.add(new Case("GET", "/api/assistant/sessions/sketch-plan",
+                "/api/assistant/sessions/sketch-plan?projectId=" + a.project, null, null, null, null));
+        c.add(json("POST", "/api/assistant/sessions/sketch",
+                "{\"projectId\":\"" + a.project + "\",\"trades\":[\"PAINTING\"]}"));
 
         // --- dictation and the receipt-items import on a foreign estimate --------
         c.add(json("POST", "/api/estimates/{id}/dictation/parse", B_DICTATION_PARSE, a.estimate));
@@ -759,6 +805,12 @@ class IdorMatrixIntegrationTest extends IntegrationTestBase {
                                 + "\"creates\":[]}"),
                 "A's catalog price", CATALOG_ITEM_SQL, a.catalogItem));
 
+        // B's own run, a line replaced by A's catalog row: A's row is not B's to take, B's line stays.
+        c.add(new BodyCase(
+                json("POST", "/api/assistant/sessions/{id}/lines/{itemId}/replace",
+                        "{\"catalogItemId\":\"" + a.catalogItem + "\"}", b.assistantSession, b.estimateItem),
+                "B's line", LINE_SQL, b.estimateItem));
+
         // An object of B's claiming A's client.
         c.add(new BodyCase(
                 json("POST", "/api/projects",
@@ -1074,13 +1126,18 @@ class IdorMatrixIntegrationTest extends IntegrationTestBase {
         UUID act;
         UUID actReceipt;
         UUID billingPayment;
+        UUID assistantSession;
+        UUID assistantHint;
+        UUID synonym;
+        UUID hintMute;
 
         List<UUID> all() {
             return Arrays.asList(client, project, estimate, estimateItem, estimateShareLink, catalogItem,
                     notice, cash, customTrade, norm, material, template, templateItem, room,
                     measurementItem, expense, payment, paymentReceipt, note, task, inboxEntry, inboxItem,
                     photo, photoFolder,
-                    message, messageFile, projectReceipt, shoppingItem, act, actReceipt, billingPayment);
+                    message, messageFile, projectReceipt, shoppingItem, act, actReceipt, billingPayment,
+                    assistantSession, assistantHint, synonym, hintMute);
         }
     }
 
@@ -1202,6 +1259,19 @@ class IdorMatrixIntegrationTest extends IntegrationTestBase {
         id.task = insert("""
                 insert into project_task (id, project_id, body, sort_order, created_at, updated_at)
                 values (?, ?, ?, 0, now(), now())""", id.project, "Задача " + tag);
+        id.assistantSession = insert("""
+                insert into assistant_session (id, owner_id, project_id, estimate_id, step)
+                values (?, ?, ?, ?, 'PRICE')""", owner, id.project, id.estimate);
+        id.assistantHint = insert("""
+                insert into assistant_hint (id, session_id, owner_id, kind, hint_key, title, amount, payload, state)
+                values (?, ?, ?, 'FORGOT', 'forgot:protect', 'Захист', 30, '{}'::jsonb, 'SHOWN')""",
+                id.assistantSession, owner);
+        id.synonym = insert("""
+                insert into catalog_item_synonym (id, owner_id, catalog_item_id, spoken_normalized, spoken_raw)
+                values (?, ?, ?, ?, ?)""", owner, id.catalogItem, "слова " + tag.toLowerCase(), "слова " + tag);
+        id.hintMute = insert("""
+                insert into assistant_hint_mute (id, owner_id, kind, rule_key, label, rejections, muted_at)
+                values (?, ?, 'FORGOT', 'forgot:protect', 'Захист', 3, now())""", owner);
         id.inboxEntry = insert("""
                 insert into inbox_entry (id, owner_id, source, raw_text, status, created_at, updated_at)
                 values (?, ?, 'PWA', ?, 'NEW', now(), now())""", owner, "Запис " + tag);

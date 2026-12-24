@@ -140,6 +140,26 @@ public class Estimate {
     @Column(name = "signed_at")
     private Instant signedAt;
 
+    /**
+     * When «Помічник» sent it as text or PDF WITHOUT a signing link (V247): the status stays DRAFT, the list says
+     * «Надіслано текстом». Written by {@code AssistantService} only — read-only here, so no save of the estimate
+     * ever blanks it.
+     */
+    @Column(name = "text_sent_at", insertable = false, updatable = false)
+    private Instant textSentAt;
+
+    /** When the estimate left the app as a link — DRAFT → SENT (V250); «Клієнт мовчить» counts from it. */
+    @Column(name = "sent_at")
+    private Instant sentAt;
+
+    /**
+     * SIGNED by the master's «Погоджено усно» (V250, owner 2026-12-23), not by the client online: the client's page
+     * and the PDF say «Погоджено усно (позначив майстер, дата)», the admin counts it apart.
+     */
+    @Builder.Default
+    @Column(name = "agreed_offline", nullable = false)
+    private boolean agreedOffline = false;
+
     /** The snapshot this signature froze (V150, B-76); null for a document signed before it,
      *  which keeps rendering live. */
     @Column(name = "signed_document_id")

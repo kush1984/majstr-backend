@@ -63,6 +63,6 @@ class UpgradeControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"потрібен командний доступ\"}"))
                 .andExpect(status().isNoContent());
-        verify(upgradeEventService).recordInterest(userId, "потрібен командний доступ");
+        verify(upgradeEventService).recordInterest(userId, "потрібен командний доступ", null);
     }
 }

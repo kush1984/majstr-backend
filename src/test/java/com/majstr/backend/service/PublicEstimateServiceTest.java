@@ -99,7 +99,7 @@ class PublicEstimateServiceTest {
                 messageRepository, estimateService, projectPhotoService, featureGuard,
                 new MasterNotifier(pushService, telegramNotifier, new AfterCommit()),
                 workActItemRepository, refundCalculator, messages, signedDocuments,
-                transactionManager, previewTokens, projectRepository);
+                transactionManager, previewTokens, projectRepository, org.mockito.Mockito.mock(ClientViews.class));
     }
 
     @Test

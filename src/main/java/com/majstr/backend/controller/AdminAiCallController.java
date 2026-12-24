@@ -32,6 +32,7 @@ import java.util.UUID;
 public class AdminAiCallController {
 
     private final AdminAiCallService service;
+    private final com.majstr.backend.service.AdminAssistantService assistant;
 
     @Operation(summary = "Totals, by flow, by model and by day for 7 / 30 / 90 days")
     @GetMapping("/summary")
@@ -49,6 +50,12 @@ public class AdminAiCallController {
     @GetMapping("/masters/{userId}")
     public List<AdminAiCalls.Call> calls(@PathVariable UUID userId, @RequestParam(defaultValue = "30") int days) {
         return service.calls(userId, days);
+    }
+
+    @Operation(summary = "«Помічник»: started → priced → checked → sent, «Друге око» hints, the teaser → PRO")
+    @GetMapping("/assistant")
+    public com.majstr.backend.service.AdminAssistantService.Funnel assistant(@RequestParam(defaultValue = "30") int days) {
+        return assistant.funnel(days);
     }
 
     @Operation(summary = "The price list, every row (a new price is a new row)")

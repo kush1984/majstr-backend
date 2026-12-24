@@ -315,6 +315,7 @@
 
                 <h2>Від кнопки до оплати</h2>
                 <section class="card">
+                    <div id="proPlusLeads"></div>
                     <div class="grid" id="upgradeStats">
                         <div class="stat"><div class="label">Завантаження…</div></div>
                     </div>
@@ -343,6 +344,13 @@
                 <section class="card">
                     <div class="grid" id="aiTotals"><div class="stat"><div class="label">Завантаження…</div></div></div>
                     <div id="aiUnpriced" style="margin-top:8px"></div>
+                </section>
+                <h2>Помічник</h2>
+                <section class="card">
+                    <p class="muted" style="margin:0 0 8px">Лише майстри. Почав — розповів хоч раз; ціна — склав кошторис; перевірка — дійшов до «Другого ока»; надіслав — ціна пішла клієнту. «Тизер → PRO» — натискання «Відкрити в PRO» на перевірці і хто з них оплатив протягом 7 днів.</p>
+                    <div class="grid" id="aiAssistantFunnel"><div class="stat"><div class="label">Завантаження…</div></div></div>
+                    <div id="aiAssistantHints" style="margin-top:12px"></div>
+                    <div id="aiAssistantQuality" style="margin-top:12px"></div>
                 </section>
                 <h2>По днях</h2>
                 <section class="card"><canvas id="aiChart" height="90"></canvas></section>
@@ -841,6 +849,8 @@
         if (mResp.ok) renderAiMasters(await mResp.json());
         if (pResp.ok) renderAiPrices(await pResp.json());
         document.getElementById('aiMasterCalls').innerHTML = '';
+        const aResp = await api('/admin/ai-calls/assistant?days=' + encodeURIComponent(days));
+        if (aResp.ok) renderAiAssistant(await aResp.json());
     }
 
     function renderAiSummary(s) {
@@ -887,6 +897,50 @@
                 }
             }
         });
+    }
+
+    const HINT_KIND_LABEL = { FORGOT: 'Схоже, забув', CHEAP: 'Дешевше за ринок', MISMATCH: 'Не сходиться' };
+    function renderAiAssistant(a) {
+        const stat = (label, value, sub) => `<div class="stat"><div class="label">${label}</div><div class="value">${value}</div>`
+            + (sub ? `<div class="sub">${sub}</div>` : '') + '</div>';
+        const pct = (n, of) => of ? Math.round(100 * n / of) + '% з попереднього' : '';
+        const median = a.medianSeconds == null ? '—'
+            : (a.medianSeconds >= 60 ? Math.floor(a.medianSeconds / 60) + ' хв ' + (a.medianSeconds % 60) + ' с' : a.medianSeconds + ' с');
+        document.getElementById('aiAssistantFunnel').innerHTML =
+            stat('Почали', numberFormat.format(a.started), a.fromSketch ? 'з ескізу: ' + a.fromSketch + ', надіслали ' + a.sentFromSketch : '') +
+            stat('Склали ціну', numberFormat.format(a.priced), pct(a.priced, a.started)) +
+            stat('Перевірка', numberFormat.format(a.checked), pct(a.checked, a.priced)) +
+            stat('Надіслали', numberFormat.format(a.sent), pct(a.sent, a.checked)) +
+            stat('Медіана, від слова до клієнта', median) +
+            stat('Тизер → PRO', a.teaserClicks + ' / ' + a.teaserMasters, 'оплатили: ' + a.paidAfterTeaser);
+        const NUDGE_LABEL = { CLIENT_SILENT: 'Клієнт мовчить', ACT_NOT_SIGNED: 'Акт не підписаний', ESTIMATE_NOT_SENT: 'Не надіслав', CLIENT_OWES: 'Клієнт винен' };
+        const nk = Object.keys(a.nudges || {});
+        const nc = (m, ...ks) => ks.reduce((s, k) => s + ((m && m[k]) || 0), 0);
+        const nudgeHtml = `<table><thead><tr><th>Підказки</th><th>Показано</th><th>Push</th><th>Дія</th><th>Відкладено</th><th>Вимкнено</th></tr></thead><tbody>`
+            + nk.map(k => `<tr><td><b>${escapeHtml(NUDGE_LABEL[k] || k)}</b></td><td>${nc(a.nudges[k], 'SHOWN')}</td><td>${nc(a.nudges[k], 'PUSHED')}</td>`
+                + `<td>${nc(a.nudges[k], 'REMIND_CLIENT', 'OPENED', 'AGREED')}</td><td>${nc(a.nudges[k], 'SNOOZED')}</td><td>${nc(a.nudges[k], 'MUTED', 'KIND_OFF')}</td></tr>`).join('')
+            + '</tbody></table>';
+        const kinds = Object.keys(a.hints || {});
+        const cell = (m, k) => (m && m[k]) || 0;
+        document.getElementById('aiAssistantHints').innerHTML = `<table><thead><tr><th>Друге око</th><th>Показано</th><th>Сховано тизером</th><th>Так</th><th>Лишити</th></tr></thead><tbody>`
+            + kinds.map(k => `<tr><td><b>${escapeHtml(HINT_KIND_LABEL[k] || k)}</b></td><td>${cell(a.hints[k], 'SHOWN')}</td>`
+                + `<td>${cell(a.hints[k], 'TEASED')}</td><td>${cell(a.hints[k], 'ACCEPTED')}</td><td>${cell(a.hints[k], 'REJECTED')}</td></tr>`).join('')
+            + '</tbody></table>' + nudgeHtml;
+        // Quality (iteration-assistant-6): «Помічник»'s lines as sent, by week; what masters taught it, no names.
+        const weeks = a.quality || [];
+        const qPct = w => w.lines ? Math.round(100 * w.unchanged / w.lines) + '%' : '—';
+        const qualityHtml = weeks.length === 0 ? '<p class="muted">Ще жодної ціни Помічника не надіслано.</p>'
+            : `<table><thead><tr><th>Тиждень з</th><th>Рядків без виправлень, %</th><th>Рядків</th><th class="hide-mobile">Кількість</th><th class="hide-mobile">Замінено</th><th class="hide-mobile">Видалено</th><th class="hide-mobile">Додано</th><th class="hide-mobile">Пропущено питань</th></tr></thead><tbody>`
+            + weeks.map(w => `<tr><td>${dayFormat.format(new Date(w.week))}</td><td><b>${qPct(w)}</b></td><td>${w.lines}</td>`
+                + `<td class="hide-mobile">${w.quantityChanged}</td><td class="hide-mobile">${w.replaced}</td><td class="hide-mobile">${w.deleted}</td>`
+                + `<td class="hide-mobile">${w.added}</td><td class="hide-mobile">${w.skipped}</td></tr>`).join('')
+            + '</tbody></table>';
+        const pairs = a.pairs || [];
+        const pairsHtml = pairs.length === 0 ? '<p class="muted">Пар «слова → позиція» від 2+ майстрів ще немає.</p>'
+            : `<table><thead><tr><th>Слова</th><th>Позиція</th><th>Майстрів</th></tr></thead><tbody>`
+            + pairs.map(p => `<tr><td>«${escapeHtml(p.words)}»</td><td>${escapeHtml(p.item)}</td><td>${p.masters}</td></tr>`).join('')
+            + '</tbody></table>';
+        document.getElementById('aiAssistantQuality').innerHTML = qualityHtml + pairsHtml;
     }
 
     function renderAiMasters(rows) {
@@ -1148,7 +1202,8 @@
             step('Створили кошторис', f.withEstimate, f.withProject) +
             // «Поділились або сформували PDF», not «віддали»: a PDF may have been made for himself.
             step('Поділились або сформували PDF', f.handedToClient ?? f.shared, f.withEstimate) +
-            step('Мають підписаний', f.withSigned, f.handedToClient ?? f.shared) +
+            step('Мають підписаний онлайн', f.withSigned, f.handedToClient ?? f.shared) +
+            side('Погоджено усно', f.agreedOffline ?? 0, 'майстер позначив сам («Він погодився») · не онлайн-підпис') +
             side('Поділились посиланням', f.shared,
                 f.handedToClient ? `${Math.round(f.shared / f.handedToClient * 100)}% з кроку «Поділились або сформували PDF»` : '—') +
             side('Сформували PDF', f.pdfMade ?? 0, 'рахуємо з 09.11.2026 · кошторис або акт') +
@@ -1240,6 +1295,14 @@
         document.getElementById('upgradeStats').innerHTML =
             stat('Майстрів натискали', u.uniqueClickers, 'хоч одну PRO-кнопку') +
             stat('Усього натискань', u.totalClicks, 'за весь час');
+        // PRO+ «Готуємо» (iteration-assistant-5): who wants to try it first, and what they asked for.
+        const plus = (u.leads || []).filter(l => l.trigger === 'PRO_PLUS');
+        const plusClicks = ((u.byTrigger || []).find(t => t.trigger === 'PRO_PLUS') || {}).count || 0;
+        document.getElementById('proPlusLeads').innerHTML = `<h3>PRO+ — хочуть першими · натискань ${plusClicks}, написали ${plus.length}</h3>`
+            + (plus.length === 0 ? '<p class="muted">Поки ніхто не написав.</p>'
+                : `<table><thead><tr><th>Майстер</th><th>Що хоче в PRO+</th><th>Коли</th></tr></thead><tbody>`
+                + plus.map(l => `<tr><td>${escapeHtml(l.fullName || l.email)}<div class="muted">${escapeHtml(l.email)}</div></td><td>${l.reason ? escapeHtml(l.reason) : '<span class="muted">—</span>'}</td><td class="muted">${l.createdAt ? dateFormat.format(new Date(l.createdAt)) : "—"}</td></tr>`).join('')
+                + '</tbody></table>');
     }
 
     // «Впирались у ліміт — напиши їм»: per trigger, PRO button → monobank invoice → paid (a payment goes to
@@ -1261,6 +1324,9 @@
         MEASUREMENTS: 'Заміри обʼєкта',
         ESTIMATE_IMPORT: 'Імпорт кошторису з Excel / фото',
         REGIONAL_PRICES: 'Ціни по областях',
+        SECOND_EYE: 'Помічник → «Друге око» (тизер на FREE)',
+        SKETCH_ESTIMATE: 'Заміри → «Скласти кошторис із замірів» (FREE)',
+        PRO_PLUS: 'PRO+ «Готуємо» → «Хочу першим спробувати»',
         NONE: 'без кнопки (оплатив сам, напряму)',
     };
     const triggerLabel = code => TRIGGER_LABEL[code] || code;

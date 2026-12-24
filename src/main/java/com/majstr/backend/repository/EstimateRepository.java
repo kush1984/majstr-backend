@@ -109,9 +109,25 @@ public interface EstimateRepository extends JpaRepository<Estimate, UUID> {
 
     @Query("""
             SELECT COUNT(DISTINCT e.project.owner.id) FROM Estimate e
-            WHERE e.status = :status AND e.project.owner.role = com.majstr.backend.entity.Role.USER AND e.project.sample = false
+            WHERE e.status = :status AND e.agreedOffline = false AND e.project.owner.role = com.majstr.backend.entity.Role.USER AND e.project.sample = false
             """)
     long countDistinctProjectOwnersByStatus(@Param("status") EstimateStatus status);
+
+    /** Masters with an estimate the client agreed to by word — «Погоджено усно» (V250), kept apart from online signatures. */
+    @Query("""
+            SELECT COUNT(DISTINCT e.project.owner.id) FROM Estimate e
+            WHERE e.status = com.majstr.backend.entity.EstimateStatus.SIGNED AND e.agreedOffline = true
+              AND e.project.owner.role = com.majstr.backend.entity.Role.USER AND e.project.sample = false
+            """)
+    long countDistinctProjectOwnersAgreedOffline();
+
+    /**
+     * A reopened estimate is being edited, not waiting for the client (owner's fixes, 2026-12-23): «Надіслано текстом»
+     * and «відкрив» go with the signature. Neither column is written by the entity, so this is their one door here.
+     */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query(value = "UPDATE estimates SET text_sent_at = NULL, client_viewed_at = NULL WHERE id = :id", nativeQuery = true)
+    void clearClientMarks(@Param("id") UUID id);
 
     /**
      * The funnel's {@code shared} step (share-without-verification, 2026-11-09): masters with an
@@ -150,7 +166,7 @@ public interface EstimateRepository extends JpaRepository<Estimate, UUID> {
     @Query("""
             SELECT e.project.owner.referralSource AS source, COUNT(DISTINCT e.project.owner.id) AS cnt
             FROM Estimate e
-            WHERE e.status = :status AND e.project.owner.role = com.majstr.backend.entity.Role.USER AND e.project.sample = false
+            WHERE e.status = :status AND e.agreedOffline = false AND e.project.owner.role = com.majstr.backend.entity.Role.USER AND e.project.sample = false
             GROUP BY e.project.owner.referralSource
             """)
     List<com.majstr.backend.dto.SourceCount> countOwnersByStatusAndSource(@Param("status") EstimateStatus status);
@@ -164,7 +180,7 @@ public interface EstimateRepository extends JpaRepository<Estimate, UUID> {
     @Query("""
             SELECT e.project.owner.utmSource AS source, COUNT(DISTINCT e.project.owner.id) AS cnt
             FROM Estimate e
-            WHERE e.status = :status AND e.project.owner.role = com.majstr.backend.entity.Role.USER AND e.project.sample = false
+            WHERE e.status = :status AND e.agreedOffline = false AND e.project.owner.role = com.majstr.backend.entity.Role.USER AND e.project.sample = false
             GROUP BY e.project.owner.utmSource
             """)
     List<com.majstr.backend.dto.SourceCount> countOwnersByStatusAndUtmSource(@Param("status") EstimateStatus status);
@@ -173,7 +189,7 @@ public interface EstimateRepository extends JpaRepository<Estimate, UUID> {
     @Query("""
             SELECT e.project.owner.firstReferrerHost AS source, COUNT(DISTINCT e.project.owner.id) AS cnt
             FROM Estimate e
-            WHERE e.status = :status AND e.project.owner.role = com.majstr.backend.entity.Role.USER AND e.project.sample = false
+            WHERE e.status = :status AND e.agreedOffline = false AND e.project.owner.role = com.majstr.backend.entity.Role.USER AND e.project.sample = false
             GROUP BY e.project.owner.firstReferrerHost
             """)
     List<com.majstr.backend.dto.SourceCount> countOwnersByStatusAndReferrerHost(@Param("status") EstimateStatus status);
@@ -182,7 +198,7 @@ public interface EstimateRepository extends JpaRepository<Estimate, UUID> {
     @Query("""
             SELECT e.project.owner.firstEntryPath AS source, COUNT(DISTINCT e.project.owner.id) AS cnt
             FROM Estimate e
-            WHERE e.status = :status AND e.project.owner.role = com.majstr.backend.entity.Role.USER AND e.project.sample = false
+            WHERE e.status = :status AND e.agreedOffline = false AND e.project.owner.role = com.majstr.backend.entity.Role.USER AND e.project.sample = false
             GROUP BY e.project.owner.firstEntryPath
             """)
     List<com.majstr.backend.dto.SourceCount> countOwnersByStatusAndEntryPath(@Param("status") EstimateStatus status);

@@ -69,6 +69,10 @@ the Google origins are in the policy since 12.12, plus `img-src https://stats.g.
 www.google.<country> stay blocked on purpose. Before that release: `e2e-offline/csp.spec.ts` and by hand — Google
 sign-in, Telegram sign-in, a payment, GTM.
 
+**Shipped:** PWA 1.116.7 (2026-12-23) enforces it. PWA 1.116.8 (2026-12-24) lets the Meta Pixel through (GTM tag for
+the Instagram / Facebook ads: `connect.facebook.net`, `www.facebook.com`; clientParamBuilder from jsdelivr / unpkg
+blocked on purpose) and names Meta in the privacy policy, section 5.
+
 ## B7 — PDFs that inflate past the heap: measured before anything parses them
 
 The first version of `PdfBombTest` used 1.1 GB of whitespace, which PDFBox skips — it passed, and the conclusion

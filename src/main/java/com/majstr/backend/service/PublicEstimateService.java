@@ -26,6 +26,7 @@ import com.majstr.backend.config.LocalizationConfig;
 import com.majstr.backend.entity.User;
 import com.majstr.backend.exception.DocumentChangedException;
 import com.majstr.backend.exception.EstimateSignedException;
+import com.majstr.backend.exception.InvalidEstimateStatusException;
 import com.majstr.backend.exception.ResourceNotFoundException;
 import com.majstr.backend.exception.WorkActConflictException;
 import com.majstr.backend.feature.Feature;
@@ -92,6 +93,7 @@ public class PublicEstimateService {
     private final PlatformTransactionManager transactionManager;
     private final PortalPreviewTokens previewTokens;
     private final ProjectRepository projectRepository;
+    private final ClientViews clientViews;
 
     /**
      * The SIGNED estimate this one replaces, or {@code null} when nothing is superseded — and a 409
@@ -163,6 +165,7 @@ public class PublicEstimateService {
     @Transactional(readOnly = true)
     public PublicEstimateView view(String token) {
         Estimate estimate = resolveEstimate(token);
+        clientViews.opened(List.of(estimate.getId()));
         return buildView(estimate);
     }
 
@@ -267,8 +270,9 @@ public class PublicEstimateService {
     @Transactional(readOnly = true)
     public PublicPortalView viewPortal(String token) {
         Project project = resolveLink(token, ShareLinkKind.PORTAL).getProject();
-        return signaturePortal(project,
-                estimateRepository.findByProjectIdAndPortalVisibleTrueOrderByCreatedAtAsc(project.getId()));
+        List<Estimate> visible = estimateRepository.findByProjectIdAndPortalVisibleTrueOrderByCreatedAtAsc(project.getId());
+        clientViews.opened(visible.stream().map(Estimate::getId).toList());
+        return signaturePortal(project, visible);
     }
 
     /** The SIGNATURE portal page for one object and the estimates it shows — the link and the preview alike. */
@@ -297,7 +301,11 @@ public class PublicEstimateService {
     public PublicPortalView signPortal(String token, UUID estimateId, SignRequest req, String clientIp) {
         Estimate estimate = resolvePortalEstimate(token, estimateId);
         doSign(estimate, req, clientIp);
-        return viewPortal(token);
+        // The page as it now stands, WITHOUT the «відкрив» stamp (deep review A1): the client is signing, not
+        // opening, and a stamp here would wait on the very row this signature holds.
+        Project project = resolveLink(token, ShareLinkKind.PORTAL).getProject();
+        return signaturePortal(project,
+                estimateRepository.findByProjectIdAndPortalVisibleTrueOrderByCreatedAtAsc(project.getId()));
     }
 
     @Transactional
@@ -459,6 +467,53 @@ public class PublicEstimateService {
         if (req.version() == null || estimate.getVersion() != req.version()) {
             throw new DocumentChangedException("error.estimate.changed", "ESTIMATE_CHANGED");
         }
+        applySignature(estimate, req.clientName().trim(), req.phoneOrNull(), clientIp, false);
+        Project project = estimate.getProject();
+        // Notify the contractor in real time (fail-soft — never breaks signing).
+        // Contractor notifications always use the product language (uk base bundle).
+        Totals totals = totalsOf(estimate);
+        String title = messages.getMessage("push.estimate-signed",
+                new Object[]{req.clientName().trim(), formatHryvnia(totals.total())},
+                LocalizationConfig.UKRAINIAN);
+        String body = pushBody(estimate);
+        // After the commit (review B-96): sent from inside the transaction, a signature that then
+        // rolled back still told the master «підписано» — the act sign learned this in B-81. MasterNotifier
+        // waits for the commit itself. The bot's line names no client and no sum: the push carries those.
+        masterNotifier.notify(contractor, new MasterNotifier.Notice(title, body, "/estimates/" + estimate.getId(),
+                "✍️ Клієнт підписав " + estimateLabel(estimate, "кошторис") + "\nОбʼєкт: " + project.getName()));
+    }
+
+    /**
+     * «Погоджено усно» (iteration-assistant-4, owner 2026-12-23): the master marks that the client agreed to this
+     * price by word — the estimate becomes SIGNED exactly as by a signature (the snapshot, the superseded duplicate,
+     * the economy, the acts, ReopenGuard), with {@code agreed_offline} so the client's page and the PDF say «Погоджено
+     * усно (позначив майстер)» and the admin counts it apart. Nobody is notified: he did it himself. A signed or a
+     * rejected estimate is refused. The caller has checked the estimate is his.
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void agreeOffline(UUID estimateId) {
+        Estimate estimate = estimateRepository.findById(estimateId)
+                .orElseThrow(() -> new ResourceNotFoundException("Estimate not found"));
+        if (estimate.getStatus() == EstimateStatus.SIGNED) throw new EstimateSignedException();
+        if (estimate.getStatus() == EstimateStatus.REJECTED) {
+            throw new InvalidEstimateStatusException("A rejected estimate cannot be agreed");
+        }
+        // No position, nothing agreed (deep review C4).
+        if (estimateRepository.hasNoLines(estimate.getId())) {
+            throw EstimateService.emptyEstimate();
+        }
+        Client client = estimate.getProject().getClient();
+        String name = client != null && client.getFullName() != null && !client.getFullName().isBlank()
+                ? client.getFullName().trim() : "Погоджено усно";
+        applySignature(estimate, name, null, null, true);
+    }
+
+    /**
+     * What a signature does to the estimate and its object, whoever gave it (the client online, or the master's
+     * «Погоджено усно»). Runs inside the signing transaction.
+     */
+    private void applySignature(Estimate estimate, String signerName, String signerPhone, String signerIp,
+                                boolean offline) {
         // The supersede below can refuse this signature (B-64), and it has to refuse it BEFORE the
         // document is stamped: the client is being told to go and talk to the master, so nothing
         // he did may leave a mark.
@@ -467,9 +522,10 @@ public class PublicEstimateService {
 
         estimate.setStatus(EstimateStatus.SIGNED);
         estimate.setSignedAt(Instant.now());
-        estimate.setSignerName(req.clientName().trim());
-        estimate.setSignerPhone(req.phoneOrNull());
-        estimate.setSignerIp(clientIp);
+        estimate.setSignerName(signerName);
+        estimate.setSignerPhone(signerPhone);
+        estimate.setSignerIp(signerIp);
+        estimate.setAgreedOffline(offline);
         // Economy counting is default-on and owner-curated (a signed consolidated
         // must stay excluded), so signing no longer force-sets the flag.
         // A duplicate signed while its parent is STILL signed is a real deal replacing an old one,
@@ -505,18 +561,6 @@ public class PublicEstimateService {
         // show it as it stood at this moment, whatever the master edits in his requisites after.
         signedDocuments.freezeEstimate(estimate,
                 itemRepository.findByEstimateIdOrderBySortOrderAscIdAsc(estimate.getId()));
-        // Notify the contractor in real time (fail-soft — never breaks signing).
-        // Contractor notifications always use the product language (uk base bundle).
-        Totals totals = totalsOf(estimate);
-        String title = messages.getMessage("push.estimate-signed",
-                new Object[]{req.clientName().trim(), formatHryvnia(totals.total())},
-                LocalizationConfig.UKRAINIAN);
-        String body = pushBody(estimate);
-        // After the commit (review B-96): sent from inside the transaction, a signature that then
-        // rolled back still told the master «підписано» — the act sign learned this in B-81. MasterNotifier
-        // waits for the commit itself. The bot's line names no client and no sum: the push carries those.
-        masterNotifier.notify(contractor, new MasterNotifier.Notice(title, body, "/estimates/" + estimate.getId(),
-                "✍️ Клієнт підписав " + estimateLabel(estimate, "кошторис") + "\nОбʼєкт: " + project.getName()));
     }
 
     /**
@@ -846,7 +890,8 @@ public class PublicEstimateService {
     private static PublicEstimateView.Signature signatureOf(Estimate estimate) {
         return estimate.getSignedAt() == null
                 ? null
-                : new PublicEstimateView.Signature(estimate.getSignedAt(), estimate.getSignerName());
+                : new PublicEstimateView.Signature(estimate.getSignedAt(), estimate.getSignerName(),
+                        estimate.isAgreedOffline());
     }
 
     private PublicEstimateItemView toItemView(EstimateItem item) {

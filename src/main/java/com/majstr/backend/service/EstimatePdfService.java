@@ -363,6 +363,17 @@ public class EstimatePdfService {
         signatures.addCell(signatureCell("Підрядник:", ContractorName.signer(model.contractor())));
         signatures.addCell(signatureCell("Клієнт:", model.client() == null ? "" : model.client().getFullName()));
         doc.add(signatures);
+        // «Погоджено усно» (V250): the client signed nothing — the page and the paper must never read otherwise.
+        if (model.estimate().isAgreedOffline() && model.estimate().getSignedAt() != null) {
+            Paragraph agreed = new Paragraph(agreedOfflineLine(model.estimate().getSignedAt()), fonts.regular(9));
+            agreed.setSpacingBefore(8);
+            doc.add(agreed);
+        }
+    }
+
+    public static String agreedOfflineLine(java.time.Instant signedAt) {
+        return "Погоджено усно (позначив майстер, "
+                + DATE_FORMAT.format(signedAt.atZone(LocalizationConfig.ZONE).toLocalDate()) + ")";
     }
 
     /**

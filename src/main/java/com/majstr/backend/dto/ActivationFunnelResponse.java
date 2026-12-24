@@ -26,5 +26,7 @@ public record ActivationFunnelResponse(
         long sharedUnverified,
         long pdfMade,
         long handedToClient,
-        long clientDownloadedPdf
+        long clientDownloadedPdf,
+        /** Masters with a «Погоджено усно» estimate (V250) — NOT in {@code withSigned}, which is online only. */
+        long agreedOffline
 ) {}

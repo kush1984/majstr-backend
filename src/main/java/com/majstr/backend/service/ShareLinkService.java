@@ -172,6 +172,7 @@ public class ShareLinkService {
     private void flipToSentIfDraft(Estimate estimate) {
         if (estimate.getStatus() == EstimateStatus.DRAFT) {
             estimate.setStatus(EstimateStatus.SENT);
+            estimate.setSentAt(java.time.Instant.now());
         }
     }
 

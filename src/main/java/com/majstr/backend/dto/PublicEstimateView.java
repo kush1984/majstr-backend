@@ -67,9 +67,11 @@ public record PublicEstimateView(
             boolean summaryAtBottom
     ) {}
 
+    /** @param agreedOffline the master's «Погоджено усно» (V250), not the client's online signature */
     public record Signature(
             Instant signedAt,
-            String signerName
+            String signerName,
+            boolean agreedOffline
     ) {}
 
     /** A progress photo the master shared with the client. The portal streams the file from

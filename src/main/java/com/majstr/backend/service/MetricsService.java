@@ -226,7 +226,8 @@ public class MetricsService {
                 shared.isEmpty() ? 0 : userRepository.countByIdInAndEmailVerifiedFalse(shared),
                 handoffs.pdfMade().size(),
                 handoffs.handedToClient().size(),
-                handoffs.clientDownloadedPdf().size()
+                handoffs.clientDownloadedPdf().size(),
+                estimateRepository.countDistinctProjectOwnersAgreedOffline()
         );
     }
 

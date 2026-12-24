@@ -1430,9 +1430,11 @@
     // reach any one estimate's item tables — restored per explicit instruction, 2026-08-14.
     function renderSection(est, showTotals) {
         const signed = est.signature != null;
-        const signedBanner = signed
-            ? `<p class="signed">✓ Підписано клієнтом ${est.signature.signerName ? '(' + escapeHtml(est.signature.signerName) + ')' : ''} ${dateFormat.format(new Date(est.signature.signedAt))}</p>`
-            : '';
+        // «Погоджено усно» (V250): the master marked it — the client signed nothing, and the page never says so.
+        const signedBanner = !signed ? ''
+            : est.signature.agreedOffline
+                ? `<p class="signed">✓ Погоджено усно (позначив майстер, ${dateFormat.format(new Date(est.signature.signedAt))})</p>`
+                : `<p class="signed">✓ Підписано клієнтом ${est.signature.signerName ? '(' + escapeHtml(est.signature.signerName) + ')' : ''} ${dateFormat.format(new Date(est.signature.signedAt))}</p>`;
         const title = est.name ? est.name : defaultEstimateName(est);
         const api = sectionApi(est.id);
 

@@ -84,23 +84,33 @@ public class DictationService {
         // at two prices, in an estimate of neither, is refused as a tie rather than priced at random.
         Set<Trade> lineTrades = estimate.items().stream().map(EstimateItemResponse::trade)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
+        List<DictationItem> items = match(ownerId, spoken, lineTrades.size() == 1 ? lineTrades.iterator().next() : null);
+        log.info("Dictation for {} → estimate {}: {} spoken, {} matched",
+                ownerId, estimateId, items.size(), items.stream().filter(i -> i.catalogItemId() != null).count());
+        return new DictationParseResponse(items);
+    }
+
+    /**
+     * Spoken positions → review rows against the master's OWN catalog (and his taught synonyms): the one rule both
+     * the dictation sheet and the assistant (iteration-assistant-2a) use. An unmatched position is flagged, never
+     * priced at 0 ₴.
+     */
+    public List<DictationItem> match(UUID ownerId, List<DictationExtractor.Spoken> spoken, Trade context) {
+        if (spoken.isEmpty()) return List.of();
         Set<Trade> profile = userRepository.findWithTradesById(ownerId).map(u -> Set.copyOf(u.getTrades()))
                 .orElse(Set.of());
         List<CatalogItem> catalog = CatalogFiling.forMatching(catalogItemRepository.findByOwnerIdOrderByNameAsc(ownerId),
-                profile, lineTrades.size() == 1 ? lineTrades.iterator().next() : null);
-        Map<String, UUID> synonyms = loadSynonyms(ownerId);
-
+                profile, context);
+        Map<String, UUID> synonyms = synonymsOf(ownerId);
         List<DictationItem> items = new ArrayList<>(spoken.size());
         for (DictationExtractor.Spoken line : spoken) {
             items.add(toItem(line, CatalogMatcher.match(line.name(), catalog, synonyms)));
         }
-        log.info("Dictation for {} → estimate {}: {} spoken, {} matched, {} synonyms loaded",
-                ownerId, estimateId, items.size(),
-                items.stream().filter(i -> i.catalogItemId() != null).count(), synonyms.size());
-        return new DictationParseResponse(items);
+        return items;
     }
 
-    private Map<String, UUID> loadSynonyms(UUID ownerId) {
+    /** His taught wordings ({@link CatalogMatcher#normalize} key → his catalog row). */
+    public Map<String, UUID> synonymsOf(UUID ownerId) {
         List<CatalogItemSynonym> rows = synonymRepository.findByOwnerId(ownerId);
         if (rows.isEmpty()) {
             return Map.of();

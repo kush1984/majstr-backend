@@ -37,9 +37,16 @@ public class UpgradeEventService {
 
     @Transactional
     public void recordInterest(UUID userId, String reason) {
+        recordInterest(userId, reason, null);
+    }
+
+    /** {@code trigger} = the door the form came from (PRO_PLUS); null = the PRO form. */
+    @Transactional
+    public void recordInterest(UUID userId, String reason, String trigger) {
         repository.save(UpgradeEvent.builder()
                 .userId(userId)
                 .type(UpgradeEventType.INTEREST)
+                .triggerSource(trigger != null && !trigger.isBlank() ? trigger.trim() : null)
                 .reason(reason != null && !reason.isBlank() ? reason.trim() : null)
                 .build());
     }

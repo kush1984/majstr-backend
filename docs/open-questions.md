@@ -662,15 +662,47 @@ one-line summary — keep the item in the file as a record.
   - **Estimate:** a local build + phone check ≈ 1 day; the store listing + review is the owner's.
 
 ### «Помічник» — later stages and decisions waiting for the owner
-- **Status:** IN_PROGRESS
+- **Status:** RESOLVED
+- **Resolution:** 2026-12-24 — stages 2–6 accepted by the owner (three review rounds + a live run), V247–V253 and PWA
+  1.117.0 in master; release on 28.12. The «left for later» notes below stay as the backlog after the release
+  ([iteration-assistant-6.md](iteration-assistant-6.md)).
 - **Since:** 2026-12-22 ([iteration-assistant-1-ai-calls.md](iteration-assistant-1-ai-calls.md))
 - **Context:** stage 1 (AI call accounting) shipped; stages 2–5 (assistant, sketch → estimates, nudges, PRO+ stub)
   follow, each stopped for the owner's OK.
 - **Notes / options:**
-  - **Decisions before stage 2:** gate «Друге око» in full with a NEW `Feature.SECOND_EYE` (PRO + TEAM) rather than
-    the unused `AI_ASSISTANT` (TEAM-only, meant «draft from a description» — the assistant itself, which is FREE);
-    how to mark an estimate sent as TEXT without a link (so «Клієнт мовчить» works) — DRAFT → SENT stays «the link
-    left the app»; «Він погодився» vs EstimateStatus / economy (Σ SIGNED ∧ counted) / ReopenGuard (stage 4).
+  - **Decided 2026-12-22:** «Друге око» in full = a NEW `Feature.SECOND_EYE` (PRO + TEAM), `AI_ASSISTANT` untouched
+    (2b); sent as text/PDF without a link = DRAFT + `estimates.text_sent_at` (2a, V247). Still open: «Він погодився»
+    vs EstimateStatus / economy (Σ SIGNED ∧ counted) / ReopenGuard (stage 4) — decided 2026-12-23: SIGNED with
+    `agreed_offline` (stage 4).
+  - **2a shipped in code (V247):** «Розкажи → Ціна → Клієнту». Left for later: the «Картинка» format; saving the heard
+    client name as a client; pre-filling a «typical» quantity for a position whose quantity was not said (asked now);
+    the assistant's run cost ≈ $0.024 with the catalog (Sonnet) — revisit with a month of `ai_call`.
+  - **2b shipped in code (V248):** «Перевірка» / «Друге око» (FORGOT, CHEAP, MISMATCH), FREE teaser, admin funnel;
+    areas computed by code from the room's sizes; no size said → his most-used size, else the cheapest, shown on «Ціна».
+    Left for later: «Скільки лишиться тобі» (needs a tax setting); openings not subtracted from wall areas (shown,
+    editable); waterproofing = the floor only (the 20 cm wall upturn not added); rules only by a release.
+  - **After the owner's test (2026-12-23)** — open for the owner: an assistant entry on the home screen itself; showing
+    his kept words on the e-mail wait screen; one row «скільки і по чому» for a position his catalog lacks (two
+    questions now); a market price for such a position from the library of OTHER trades (he priced painting by hand
+    because his catalog is tiling + plumbing); kopecks in the client's message; «Ціну надіслано!» after a copy.
+  - **Deep review, block A (2026-12-23):** A1–A5 fixed, not committed (4 / 3 / 2b «Deep review, block A»); the
+    owner's final review before the «Помічник» commit.
+  - **Owner's bug list (2026-12-23):** items 1–4 fixed (V251 `claimed_until`; see 2a / 2b «Owner's fixes, part 1»);
+    item 0 («кладк» inside «укладка») and items 5–10 fixed (2b «Owner's fixes, part 2») — no schema needed, V252 unused.
+    FREE «Друге око» decided: 2 of FORGOT + CHEAP, every MISMATCH. Still the owner's: the TileWork boundaries raised
+    in part 1 (pools, clinker «під цеглу», gypsum tile, «Заміна затірки швів»).
+  - **Stage 5 in code ([iteration-assistant-5.md](iteration-assistant-5.md)):** PRO+ «Готуємо» — a door, no plan / price;
+    clicks + wishes in the admin. Still later: what PRO+ holds and its price (below).
+  - **Stage 4 in code (V250, [iteration-assistant-4.md](iteration-assistant-4.md)):** nudges + «Погоджено усно»
+    (decided 2026-12-23 → SIGNED, offline). Left for later: «Що нового» 1.117.0 already has 3 points (rule ≤ 3), the
+    nudges are not one of them — the owner to choose; CLIENT_OWES texts once a master switches it on; a nudge for a
+    REJECTED estimate («клієнт відмовив — запитай чому») — not asked for.
+  - **Stage 3 in code (V249, [iteration-assistant-3.md](iteration-assistant-3.md)):** «Скласти кошторис» from the
+    measurements — one estimate by rooms. Left for later: **split the estimate by kind of work** (for a master who
+    needs electrical separately for another crew — owner, 2026-12-23, only if masters ask); «Познач точки на фото»
+    as the source of the electrical counts (markup points are per photo, not per room — the counts are «−/+» now,
+    the markup gives only the chase / cable metres); a kitchen apron's size (asked on «Ціна»); a designer's plan
+    (PRINTED_PLAN) still feeds nothing.
   - **Verified email:** 3 of 17 new masters (30 days) unconfirmed → rule kept; the assistant shows «Підтверди пошту
     — лист уже надіслано» + «Надіслати ще раз» and runs the kept text after confirmation.
   - **«Схоже, забув» from acts:** 12 ADDITIONAL act lines, 5 masters, 9 names (prod, 2026-12-22) — too few; v1 =

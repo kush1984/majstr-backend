@@ -46,7 +46,11 @@ public record EstimateSummary(
         /** REGULAR vs ADDENDUM (acts iteration). An ADDENDUM rollup is normally filtered out of the
          *  Кошториси list / pickers by the service, but the field rides along so a caller that does
          *  fetch one can attribute it to the act that spawned it. */
-        EstimateKind kind
+        EstimateKind kind,
+        /** Sent by «Помічник» as text / PDF without a link (V247) — a DRAFT the client has seen. Null otherwise. */
+        Instant textSentAt,
+        /** SIGNED by his «Погоджено усно» (V250) — the list says «Погоджено усно», not «Підписано». */
+        boolean agreedOffline
 ) {
     public static EstimateSummary from(Estimate estimate) {
         return new EstimateSummary(
@@ -61,7 +65,9 @@ public record EstimateSummary(
                 estimate.getMarkupPercent(),
                 estimate.getDuplicatedFromId(),
                 estimate.getSupersededByEstimateId(),
-                estimate.getKind()
+                estimate.getKind(),
+                estimate.getTextSentAt(),
+                estimate.isAgreedOffline()
         );
     }
 }

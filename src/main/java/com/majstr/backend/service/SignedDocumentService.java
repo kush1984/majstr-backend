@@ -180,7 +180,7 @@ public class SignedDocumentService {
                         estimate.getValidUntil(), estimate.getNotes(), estimate.getDepositAmount(),
                         estimate.getCreatedAt()),
                 new SignedSnapshot.Signer(estimate.getSignedAt(), estimate.getSignerName(),
-                        estimate.getSignerPhone(), false),
+                        estimate.getSignerPhone(), estimate.isAgreedOffline()),
                 items.stream().map(i -> new SignedSnapshot.EstimateLine(i.getId(), i.getType(), i.getName(),
                         i.getCategory(), i.getTrade(), i.getUnit(), i.getQuantity(), i.getUnitPrice(),
                         i.getLineTotal(), i.getPercentBaseKind(), null,
@@ -324,6 +324,8 @@ public class SignedDocumentService {
                 .signedAt(doc.signer().signedAt())
                 .signerName(doc.signer().name())
                 .signerPhone(doc.signer().phone())
+                // «Погоджено усно» is part of what was frozen (V250): the page and the PDF keep saying so.
+                .agreedOffline(doc.signer().offline())
                 .signedDocumentId(row.getId())
                 // Not printed, and they move after the signature on purpose (economy counting,
                 // supersede, the portal pick) — read off the live row.

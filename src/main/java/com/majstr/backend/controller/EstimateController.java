@@ -56,6 +56,7 @@ import java.util.UUID;
 public class EstimateController {
 
     private final EstimateService estimateService;
+    private final com.majstr.backend.service.EstimateAgreementService estimateAgreementService;
     private final ShareLinkService shareLinkService;
     private final EstimateEmailRateLimiter estimateEmailRateLimiter;
 
@@ -121,6 +122,13 @@ public class EstimateController {
     public EstimateResponse reopen(@PathVariable UUID id,
                                    @AuthenticationPrincipal UserPrincipal principal) {
         return estimateService.reopen(id, principal.id());
+    }
+
+    @Operation(summary = "«Погоджено усно»: the client agreed by word — SIGNED, marked offline (no notification)")
+    @PostMapping("/api/estimates/{id}/agree-offline")
+    public EstimateResponse agreeOffline(@PathVariable UUID id,
+                                         @AuthenticationPrincipal UserPrincipal principal) {
+        return estimateAgreementService.agreeOffline(id, principal.id());
     }
 
     @Operation(summary = "Toggle whether this estimate counts toward the object's economy (income)")
