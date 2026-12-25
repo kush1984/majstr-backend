@@ -47,3 +47,13 @@ underlying error's TYPE only (its message may carry what the provider sent) — 
 Tests: `SignInFailuresTest` (once an hour per cause, the message never travels), `TelegramOidcTest` (+2: his
 refusals silent, each of ours reported), `GoogleIdTokensTest` (+1). Each report was switched off once and the
 tests went red.
+
+## CI note — a flaky guard found on this push (fixed 2026-12-25, with V254)
+
+`ac95831`'s first CI run failed `PhotosLinkIntegrationTest.nothingPrivate_orphaned_orPhotoless_andNoMoney` at
+`doesNotContain("483")` — the receipt's sum 483,50 must not reach the photos page. The JSON did not carry it: «483»
+stood inside a random photo id, `bc097952-0dea-4375-9edd-f7850**483**6ad8` (test report artifact of run
+51809884774, attempt 1); the re-run passed. The guard now walks the page's VALUES (`valueToTree`): no `amount` key,
+no number equal to 483,50, no text holding «483.5» / «483,5» or «Ванна» — a UUID has no «.» or «,», so it cannot
+match by chance.
+

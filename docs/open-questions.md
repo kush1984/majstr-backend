@@ -4919,7 +4919,11 @@ by the owner at each step; everything not here stays where it is.
 
 ### Calculator review 2026-11: what is queued
 
-- **Status:** OPEN
+- **Status:** IN_PROGRESS — 2026-12-25 step 2 built (V254, [calc-norms-review-2.md](calc-norms-review-2.md)):
+  mosaic grout 1,3 at 2 mm (the joint habit does not rescale mosaic), clinker floor 2,1, outdoor porcelain 0,33,
+  mesh beside both plasters «по сітці». Kept, not confirmed by two sources: semi-dry screed (cement + sand + fibre —
+  no cement recipe with two sources), paving on «гарцовка», OSB fixings, airless, 3D panels. Owner: «Цементно-піщана
+  стяжка» stays bags of dry mix; NEXT step — the hint «площа обох сторін» for «перегородки 2 сторони»
 - **Since:** 2026-11-27, V227 ([iteration-calculator-review-2026-11.md](iteration-calculator-review-2026-11.md))
 - **Context:** step 1 (own allowance, sets/points, concrete, 3D fence by sides) shipped. Queued, one
   at a time, each with a before→after table for the owner first:

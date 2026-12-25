@@ -13,7 +13,7 @@ title — read the twin before changing what a bullet guards); per-area narrativ
 - **Stack pinned:** Spring Boot 4 / Java 21 / PostgreSQL 17 + Flyway / Jackson 3 (`tools.jackson.*`). Don't bump without reason.
 - **Secrets from env only** (`JWT_SECRET` has no default). **English only** in code, comments, SQL, docs.
 - **Layering** `controller → service → repository`; controllers return DTOs; `passwordHash` never leaves.
-- **Schema = Flyway only** (`ddl-auto: validate`). New `V<N>__…sql`, **latest is V253** (V183, V185 skipped);
+- **Schema = Flyway only** (`ddl-auto: validate`). New `V<N>__…sql`, **latest is V254** (V183, V185 skipped);
   never edit an applied migration; a self-check `RAISE EXCEPTION`s only about its own work, else `WARNING`.
 - **Tests + green `./gradlew build` before any push** (Claude runs it; Docker must be up). Controller tests =
   Mockito standalone; DB/filters = `…IntegrationTest` on Testcontainers.
@@ -103,7 +103,7 @@ One line per invariant; the reasoning is in the twin in docs/architecture-index-
 - **A signature freezes what was READ (review round 3, V141)** — `ActLineBinder`: an estimate-linked line takes name/unit/price from the estimate, capped by what is open; both documents carry `@Version` into the portal and back; `requireNoActs` on reopen/delete/duplicate/uncount.
 - **Act money squares to the kopeck (round 4, B-87)** — the last unit takes exactly what remains (`ActRepricer.settleLastUnits`); adjustments are cumulative; re-derived at save/publish/offline sign, not at the portal signature.
 - **A figure the CLIENT may read never carries the markup (round 3 §3-§4, V144)** — `ClientSafeName` strips `[+−]N%` on public surfaces; `@Version` on receipt tables is `Long`; outward side effects wait for the commit (`AfterCommit`); sign paths `rollbackFor = Exception`.
-- **A rule right for ONE case, applied to every case (round 2 §2-§3, V145)** — primer bought once; grout is geometry (`baseline_param`); a bound per question; foreign cash id → 404; `Locale.ROOT` on every key fold.
+- **A rule right for ONE case, applied to every case (round 2 §2-§3, V145)** — primer bought once; grout is geometry (`baseline_param`), a mosaic's joint is the sheet's grid — his joint habit never rescales it (`gridSetsTheJoint`, V254); a bound per question; foreign cash id → 404; `Locale.ROOT` on every key fold.
 - **A tap is lost to the BROWSER, not to a handler (touch-targets)** — every tapped element: `user-select: none` + `-webkit-touch-callout: none` + `touch-action: manipulation`; PWA and static pages are a mirrored pair pinned by text-reading tests.
 - **A figure the master already READ may not be rewritten (round 3 §2)** — object card and dashboard take Σ SIGNED ∧ counted (falling back to the latest non-ADDENDUM); an object with a signature or money is archived, never deleted (`ProjectDeleteGuard`).
 - **A saved answer that nothing can read (round 2 §1, V143)** — forked bundle items remember their default (`forked_from_item_id`); re-filing a shipped norm re-files its forks; `MaterialPrefs` is the one definition of a habit.

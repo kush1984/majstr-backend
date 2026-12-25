@@ -1168,9 +1168,22 @@ public class MaterialCalculatorService {
             if (baseline.compareTo(WIDE_JOINT_MM) >= 0) {
                 return per;
             }
+            if (gridSetsTheJoint(norm.getNameKey()) && !habits.jointTyped()) {
+                return per;
+            }
             return scaleBy(per, ratio(habits.jointMm(), baseline));
         }
         return per;
+    }
+
+    /**
+     * Mosaic comes on a sheet, and the sheet's grid sets the joint (V254, owner 2026-12-25): a master's
+     * {@code TILE_JOINT_MM} habit — what he leaves between ordinary tiles — does not rescale it. A joint typed for
+     * THIS calculation (the public calculator's field) still does. «Затирання швів у декоративній плитці, мозаїці»
+     * names no format, so it is not a mosaic row here.
+     */
+    static boolean gridSetsTheJoint(String nameKey) {
+        return nameKey != null && nameKey.contains("мозаїк") && !nameKey.contains("декоративн");
     }
 
     /** {@code actual / assumed}, or 1 when either is missing — a habit nobody answered changes nothing. */
@@ -1195,6 +1208,8 @@ public class MaterialCalculatorService {
         private BigDecimal joint;
         private boolean paintRead;
         private boolean jointRead;
+        /** The joint was typed for this calculation, not read from his stored habit. */
+        private boolean jointTyped;
 
         private Habits(UUID ownerId) {
             this.ownerId = ownerId;
@@ -1206,7 +1221,12 @@ public class MaterialCalculatorService {
             habits.paintRead = true;
             habits.jointRead = true;
             habits.joint = jointMm != null && jointMm.signum() > 0 ? jointMm : null;
+            habits.jointTyped = habits.joint != null;
             return habits;
+        }
+
+        private boolean jointTyped() {
+            return jointTyped;
         }
 
         private BigDecimal paint() {

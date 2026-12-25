@@ -1244,6 +1244,32 @@ class MaterialCalculatorServiceTest {
                 .findByUserIdAndPrefKey(OWNER, MaterialPrefKey.TILE_JOINT_MM);
     }
 
+    /**
+     * Mosaic comes on a sheet, and its grid sets the joint (V254, owner 2026-12-25): his «мій шов у плитці» of
+     * 3 mm leaves the 1,3 written for 2 mm as it is — and is never even read.
+     */
+    @Test
+    void mosaicIgnoresHisJointHabit_theGridSetsTheJoint() {
+        Material grout = material("TILE_GROUT", "Затирка для швів", Unit.KG, null, null);
+        given(item("Укладання мозаїки", Unit.M2, "10", Trade.TILING),
+                groutNorm(Trade.TILING, "укладання мозаїки", Unit.M2, grout, "1.3", "2"));
+
+        assertThat(only(calculate(NO_WASTE, null)).baseQuantity()).isEqualByComparingTo("13");
+        verify(prefRepository, never()).findByUserIdAndPrefKey(OWNER, MaterialPrefKey.TILE_JOINT_MM);
+    }
+
+    /** «Затирання швів у декоративній плитці, мозаїці» names no format: an ordinary row, his habit applies. */
+    @Test
+    void decorativeTileGroutingStillFollowsHisJoint() {
+        Material grout = material("TILE_GROUT", "Затирка для швів", Unit.KG, null, null);
+        given(item("Затирання швів у декоративній плитці, мозаїці", Unit.M2, "10", Trade.TILING),
+                norm(Trade.TILING, "затирання швів у декоративній плитці, мозаїці", Unit.M2, grout, "0.6"));
+        when(prefRepository.findByUserIdAndPrefKey(OWNER, MaterialPrefKey.TILE_JOINT_MM))
+                .thenReturn(Optional.of(pref(MaterialPrefKey.TILE_JOINT_MM, "5")));
+
+        assertThat(only(calculate(NO_WASTE, null)).baseQuantity()).isEqualByComparingTo("12");
+    }
+
     /** 5 mm is the boundary itself, and it is exempt: that is already a wide joint, not a habit. */
     @Test
     void theExemptionStartsAtFiveMillimetres() {

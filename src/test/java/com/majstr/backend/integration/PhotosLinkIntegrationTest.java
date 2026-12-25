@@ -113,8 +113,32 @@ class PhotosLinkIntegrationTest extends IntegrationTestBase {
 
         assertThat(all).doesNotContain(privatePhoto, orphan, privateObjectReceipt);
         assertThat(all).hasSize(4);
-        String json = objectMapper.writeValueAsString(view);
-        assertThat(json).doesNotContain("483").doesNotContain("amount").doesNotContain("Ванна");
+        // Every VALUE of the page, not the JSON text: the receipt's 483,50 must be in no field, and «483» as a substring
+        // turns up in the random UUIDs the page carries (CI 2026-12-25: «…f78504836ad8»).
+        tools.jackson.databind.JsonNode tree = objectMapper.valueToTree(view);
+        List<String> keys = new ArrayList<>();
+        List<tools.jackson.databind.JsonNode> values = new ArrayList<>();
+        collect(tree, keys, values);
+        assertThat(keys).doesNotContain("amount");
+        assertThat(values).noneMatch(v -> v.isNumber() && v.decimalValue().compareTo(new java.math.BigDecimal("483.50")) == 0);
+        assertThat(values).noneMatch(v -> v.isString() && (v.asString().contains("483.5") || v.asString().contains("483,5")));
+        assertThat(values).noneMatch(v -> v.isString() && v.asString().contains("Ванна"));
+    }
+
+    private static void collect(tools.jackson.databind.JsonNode node, List<String> keys,
+                                List<tools.jackson.databind.JsonNode> values) {
+        if (node.isObject()) {
+            for (var e : node.properties()) {
+                keys.add(e.getKey());
+                collect(e.getValue(), keys, values);
+            }
+        } else if (node.isArray()) {
+            for (tools.jackson.databind.JsonNode child : node) {
+                collect(child, keys, values);
+            }
+        } else {
+            values.add(node);
+        }
     }
 
     @Test

@@ -103,14 +103,16 @@ class NormDataCorrectionsOnLiveDataIntegrationTest extends IntegrationTestBase {
                 .isEqualByComparingTo("2.9");
         assertThat(baseline("облицювання будинків клінкером «під цеглу»", "TILE_GROUT"))
                 .isEqualByComparingTo("10");
+        // V254 (calc-norms-review-2.md): 240×115×10 at a 10 mm joint by the Mapei and Atlas formulas, 2,06 / 2,12.
         assertThat(qty("укладання клінкерної підлогової плитки", "TILE_GROUT"))
-                .isEqualByComparingTo("0.8");
+                .isEqualByComparingTo("2.1");
         assertThat(baseline("укладання клінкерної підлогової плитки", "TILE_GROUT"))
                 .isEqualByComparingTo("10");
         assertThat(qty("укладання керамограніту 20 мм", "TILE_GROUT")).isEqualByComparingTo("0.4");
         assertThat(baseline("укладання керамограніту 20 мм", "TILE_GROUT"))
                 .isEqualByComparingTo("3");
-        assertThat(qty("укладання керамограніту на вулиці", "TILE_GROUT")).isEqualByComparingTo("0.2");
+        // V254: 600×600×20 at 3 mm by the same formulas.
+        assertThat(qty("укладання керамограніту на вулиці", "TILE_GROUT")).isEqualByComparingTo("0.33");
     }
 
     /** A thick bed is grouted too, and the position shipped with adhesive only. */

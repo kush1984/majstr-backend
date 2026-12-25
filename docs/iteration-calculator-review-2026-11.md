@@ -57,3 +57,33 @@ figures line is the same width. The read-only (signed) row is unchanged — owne
 `FenceSidesTest`, `NormOwnAllowanceOnLiveDataIntegrationTest` (V227 on a seeded DB with a master's
 fork), `MaterialCalculatorServiceTest` (set/point, own 0 vs NULL, fence sides), `MaterialParamIntegrationTest`
 (sides stored/refused/cleared), Builder/Metal norms tests; PWA `MaterialCalculatorPage.test.tsx`.
+
+## Step 2 — grout, mesh (V254, 2026-12-25)
+
+**Status:** built and reviewed 2026-12-25. The table, every figure's two sources and the
+«20 м²: було → стало» examples: [calc-norms-review-2.md](calc-norms-review-2.md).
+
+- **Library rows only**, and only while still at the shipped figure (a moved row is a `WARNING`); masters' own
+  norms are not touched.
+- Mosaic grout, 5 positions: 0,6 → **1,3 kg/m² at 2 mm** (`baseline_param` 2) — Mapei 20×20×4 / 2 mm = 1,3, Sika
+  CleanGrout glass mosaic 2×2×0,4 / 2 mm = 1 300 g/m²; Ceresit CE 40's 0,6 is a shallow joint. «Затирання швів у
+  декоративній плитці, мозаїці» stays (no format).
+- **The sheet's grid sets a mosaic's joint:** `MaterialCalculatorService.gridSetsTheJoint` — a name with «мозаїк»
+  (not «декоративн») is not rescaled by the master's `TILE_JOINT_MM` habit, which is then not even read; a joint
+  typed for one calculation (the public calculator, `Habits.anonymous`) still rescales it. No new column.
+- Clinker floor grout 0,8 → **2,1** (240×115×10 at a 10 mm joint, one figure erring high); outdoor porcelain 0,2 →
+  **0,33** (600×600×20 at 3 mm).
+- Glass-fibre mesh **1,1 m²/m²** added beside «Штукатурка фасаду цементно-вапняна по сітці» and «Штукатурка стін
+  ручна понад 5 см (у кілька шарів, по сітці)» (Ceresit CT 325, Baumit, akurit, MALFA). The public plaster
+  calculator's gypsum > 50 mm case lists it; no bundle counts it twice.
+- Not changed, not confirmed by two sources: semi-dry screed (cement per m³), paving on «гарцовка», OSB fixings on
+  a screed, airless, 3D panels. Checked and right: «кабанчик» 0,5, adhesive C1 5,2 / 7,8, parquet lacquer primer + 2.
+- Owner: «Цементно-піщана стяжка» stays BAGS of dry mix; the hint «площа обох сторін» for «перегородки 2 сторони» is
+  the next, separate step.
+- Public snapshot: one case moves — «4 м² мозаїки у душовій», grout 4 kg (2 packs) → 6 kg (3 packs).
+
+Tests: `CalcNormsReview2OnLiveDataIntegrationTest` (V254 over a V253 database with a master's own mosaic figure and
+a moved library row), `CalcNormsReview2IntegrationTest` (20 m² clinker = 42 kg before allowance; mosaic 1,3 and a
+typed 3 mm joint 1,95; both plasters buy 22 m² of mesh on 20 m²), `MaterialCalculatorServiceTest` (+2: mosaic
+ignores a 3 mm habit and never reads it; the decorative-tile row still follows it). The mosaic exemption and the
+mesh rows were each switched off once — the tests went red.
