@@ -111,6 +111,60 @@ class TelegramOidcTest {
                 .isEqualTo("{\"id_token\":\"Іван\"}");
     }
 
+    /** Owner, 2026-12-25: a break on OUR side reaches Sentry; his own refusal does not. */
+    @Test
+    void ourBreaksAreReported_hisRefusalsAreNot() {
+        java.util.List<String> sent = new java.util.ArrayList<>();
+        SignInFailures failures = new SignInFailures(Clock.fixed(NOW, ZoneOffset.UTC), (cause, e) -> sent.add(cause));
+        java.util.function.Function<String, TelegramOidc> answering = body -> new TelegramOidc(BOT, "secret",
+                "https://x/cb", () -> jwks("k1", (RSAPublicKey) TELEGRAM.getPublic()), b -> body,
+                Clock.fixed(NOW, ZoneOffset.UTC), failures);
+
+        // His: an expired / used code, a stale or another request's token.
+        assertThatThrownBy(() -> answering.apply("{\"error\":\"invalid_grant\"}").exchange("c", "v", "n"))
+                .isInstanceOf(BadCredentialsException.class);
+        assertThatThrownBy(() -> oidcWith(failures).verify(token(TELEGRAM, BOT, TelegramOidc.ISSUER, 3000,
+                Map.of("id", 1L)), "n")).isInstanceOf(BadCredentialsException.class);
+        assertThatThrownBy(() -> oidcWith(failures).verify(token(FORGER, BOT, TelegramOidc.ISSUER, 60,
+                Map.of("id", 1L)), "n")).isInstanceOf(BadCredentialsException.class);
+        assertThat(sent).isEmpty();
+
+        // Ours: our secret refused, an answer without a token, a body we cannot read, the endpoint down.
+        assertThatThrownBy(() -> answering.apply("{\"error\":\"invalid_client\"}").exchange("c", "v", "n"))
+                .isInstanceOf(BadCredentialsException.class);
+        assertThatThrownBy(() -> answering.apply("{\"access_token\":\"x\"}").exchange("c", "v", "n"))
+                .isInstanceOf(BadCredentialsException.class);
+        TelegramOidc down = new TelegramOidc(BOT, "secret", "https://x/cb", () -> "{}", b -> {
+            throw new IllegalStateException("Telegram token endpoint answered 502");
+        }, Clock.fixed(NOW, ZoneOffset.UTC), failures);
+        assertThatThrownBy(() -> down.exchange("c", "v", "n")).isInstanceOf(BadCredentialsException.class);
+        assertThat(sent).containsExactly("telegram:token-refused", "telegram:token-answer", "telegram:token-endpoint");
+    }
+
+    @Test
+    void unreadableKeysAndAKeyNoneFitsAreReported() {
+        java.util.List<String> sent = new java.util.ArrayList<>();
+        SignInFailures failures = new SignInFailures(Clock.fixed(NOW, ZoneOffset.UTC), (cause, e) -> sent.add(cause));
+        TelegramOidc unreadable = new TelegramOidc(BOT, "secret", "https://x/cb", () -> "\u001f\u008b garbage",
+                b -> "{}", Clock.fixed(NOW, ZoneOffset.UTC), failures);
+        assertThatThrownBy(() -> unreadable.verify(token(TELEGRAM, BOT, TelegramOidc.ISSUER, 60, Map.of("id", 1L)), "n"))
+                .isInstanceOf(BadCredentialsException.class);
+        assertThat(sent).containsExactly("telegram:keys", "telegram:unknown-key");
+
+        sent.clear();
+        TelegramOidc rotated = new TelegramOidc(BOT, "secret", "https://x/cb",
+                () -> jwks("k2", (RSAPublicKey) TELEGRAM.getPublic()), b -> "{}", Clock.fixed(NOW, ZoneOffset.UTC),
+                new SignInFailures(Clock.fixed(NOW, ZoneOffset.UTC), (cause, e) -> sent.add(cause)));
+        assertThatThrownBy(() -> rotated.verify(token(TELEGRAM, BOT, TelegramOidc.ISSUER, 60, Map.of("id", 1L)), "n"))
+                .isInstanceOf(BadCredentialsException.class);
+        assertThat(sent).containsExactly("telegram:unknown-key");
+    }
+
+    private static TelegramOidc oidcWith(SignInFailures failures) {
+        return new TelegramOidc(BOT, "secret", "https://x/cb", () -> jwks("k1", (RSAPublicKey) TELEGRAM.getPublic()),
+                b -> "{}", Clock.fixed(NOW, ZoneOffset.UTC), failures);
+    }
+
     @Test
     void theSignInAddressAsksForThisBotTheBotAccessScopeAndS256() {
         String url = oidc.authorizeUrl("st", "ch", "nn");

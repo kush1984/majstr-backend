@@ -22,6 +22,27 @@ one-line summary — keep the item in the file as a record.
 
 ---
 
+## Топ-10 зараз (2026-12-25)
+
+What matters most now, in order — a pointer list; each line names its item below (search the title). Re-ranked
+by the owner at each step; everything not here stays where it is.
+
+1. ~~**The client portal's table is too narrow on a phone**~~ — RESOLVED 2026-12-25 (two-storey lines).
+2. **«Увійти через Telegram» — real phones before switching it on** — live since 22.12 and working again after the
+   gzip fix (24.12); the phone table (in-app browsers, installed PWA) is still empty.
+3. **The FREE cap counts every object ever made — після мітапу** — a newcomer's test object costs one of two free
+   objects for good.
+4. **Exact FREE limit numbers + monetization model** — the numbers PRO+ and the landing lean on.
+5. **Privacy policy: lawyer review + law №8153 readiness** — «Помічник», Telegram and Meta are in the policy now.
+6. **PDF on a real iPhone, and the P2 list — після мітапу** — the PDF is what a master sends most.
+7. **«Майстер уже отримав сповіщення» is a promise push may not keep** — the client is told something we cannot
+   guarantee.
+8. **An act still turns SENT when its share sheet opens — після мітапу** — a status the master did not cause.
+9. **Auto-renewals reach Google Ads as no conversion** — paid traffic is judged without them.
+10. **Does `ClientIp` see the real client address on Railway?** — every per-IP limit (login, portal) rests on it.
+
+---
+
 ## Architecture & operations
 
 ### PDF bombs the import doors still do not measure (signed-in masters only)
@@ -35,7 +56,10 @@ one-line summary — keep the item in the file as a record.
   inflation past it fails as an IOException; or parse imports in a separate process with its own small heap.
 
 ### CSP is still report-only: the Google tags are refused, not only Cloudflare
-- **Status:** IN_PROGRESS — decided 2026-12-23, its own PWA release before 31.12
+- **Status:** RESOLVED — enforced 2026-12-23 (PWA 1.116.7; the Meta Pixel 1.116.8, WebAssembly 1.116.10)
+- **Resolution:** `public/_headers` sends `Content-Security-Policy` (not `-Report-Only`) since 1.116.7; violations
+  still reach Sentry. What it still blocks on purpose (per-country www.google.<cc> images, cdn.jsdelivr.net /
+  unpkg.com / connect.facebook.net from injected scripts) shows up there as «Blocked …», not as a fault.
 - **Since:** 2026-12-23 (deep review B6)
 - **Context:** `cspHeaders.test.ts` wants the policy enforced from 2026-12-31. Sentry's reports (30 days): the
   Cloudflare beacon (300) AND the Google tags GTM loads on majstr.pro — connect www.google.com /
@@ -1093,7 +1117,9 @@ one-line summary — keep the item in the file as a record.
 - **Update (2026-10-31):** the Telegram bot (majster-bot, V211) — messages to it are stored by Telegram on its
   servers and by us as `inbox_entry.raw_text`; the policy needs a line on both, and on deleting them.
 - **Update (2026-12-24):** Telegram gzips its key set unasked; `TelegramOidc.textOf` unpacks both answers (every
-  sign-in was 401 until then). A refused key refresh is only a WARN — worth a `BackgroundErrors.capture` if it bites again.
+  sign-in was 401 until then). 2026-12-25: a break on OUR side of Telegram / Google sign-in (keys unread, an answer not parsed, no key
+  fits, the endpoint down, our secret refused) now reaches Sentry via `SignInFailures` — once an hour per cause, no
+  token or personal data; his own refusal (invalid_grant, a stale or forged token) does not.
 - **Update (2026-12-22):** «Увійти через Telegram» (V244) — the policy now names the Telegram id, name and username
   we keep (no photo) and the bot's chat when he allowed it to write.
 
@@ -4395,7 +4421,10 @@ one-line summary — keep the item in the file as a record.
      (the signed CMS) is empty on older classic РРО.
 
 ### AI_ASSISTANT
-- **Status:** OPEN
+- **Status:** RESOLVED — superseded by «Помічник» (V247–V253, PWA 1.117.0, released 2026-12-24)
+- **Resolution:** «Draft estimate from project description» is «Помічник»: the model reads his words, code prices
+  them, for every plan with FREE caps (iteration-assistant-2a … 6). `Feature.AI_ASSISTANT` stays unused; PRO+ is a
+  door, not a plan (iteration-assistant-5).
 - **Since:** step 4
 - **Context:** Only TEAM has it. No code path.
 - **Notes / options:** "Draft estimate from project description" feels like the highest-value first cut. Anthropic Claude API integration; gated by `Feature.AI_ASSISTANT`.
@@ -4728,7 +4757,10 @@ one-line summary — keep the item in the file as a record.
   demand.
 
 ### The client portal's table is too narrow on a phone (backend `static/portal/index.html`)
-- **Status:** OPEN
+- **Status:** RESOLVED — 2026-12-25 ([iteration-portal-phone-rows.md](iteration-portal-phone-rows.md))
+- **Resolution:** at ≤ 480 px a line is two storeys (name across the width; «21 м² × 950,00» and the sum under it),
+  the estimate (rooms included) and the act alike; a «%» line with no price reads «15 %»; quantities with a comma,
+  a true minus. Computer and PDF untouched (`PortalTwoStoreyRowsTest`, screenshots 360 / 375 px).
 - **Since:** 2026-12-17 (found re-shooting the landing's step 3; screen `C:\Work\prompts\landing-review-2026-12-17\portal-375-table.png`)
 - **Context:** at 375–390 px the five columns (Назва · Од. · К-сть · Ціна · Сума) leave the name ~90 px: a work name
   wraps to 3–5 lines and words break mid-word («Ґрунтуванн / я», «гідроізоляці / ї», «Установка змішувача

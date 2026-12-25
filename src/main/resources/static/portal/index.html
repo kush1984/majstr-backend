@@ -727,6 +727,80 @@
             table.act-lines td:nth-child(n+3) { font-size: 0.78rem; }
             table.act-lines thead th { letter-spacing: 0; }
         }
+        /* A phone (owner, 2026-12-25): a line in TWO storeys — the name across the whole width, under it
+           «21 м² × 250,00» on the left and the sum on the right. Five narrow columns broke every name into
+           syllables («звукоізо-ляція») and squeezed the figures. The estimate (table.items, rooms included)
+           and the act (table.act-lines) alike; the computer and the PDF keep their columns. Last in the
+           sheet, so it wins over the column widths above. */
+        @media (max-width: 480px) {
+            table.items, table.items tbody, table.act-lines, table.act-lines tbody { display: block; width: 100%; }
+            table.items thead, table.act-lines thead { display: none; }
+            table.items tr.section, table.items tr.section td,
+            table.act-lines tr.act-group, table.act-lines tr.act-group td { display: block; width: auto; }
+            table.items tr.section-total { display: flex; justify-content: flex-end; gap: 12px; align-items: baseline; }
+            table.items tr.section-total td { width: auto; padding: 9px 2px; }
+            table.items tr.section-total td:empty { display: none; }
+            table.items tr.section-body, table.act-lines tr.act-line {
+                display: grid;
+                grid-template-columns: auto auto auto 1fr auto;
+                grid-template-areas: "name name name name name" "qty unit price . sum";
+                column-gap: 5px;
+                row-gap: 3px;
+                align-items: baseline;
+                padding: 9px 2px;
+                border-bottom: 1px solid var(--line);
+            }
+            table.items.with-notes tr.section-body {
+                grid-template-columns: auto auto auto 1fr auto 28px;
+                grid-template-areas: "name name name name name note" "qty unit price . sum sum";
+            }
+            table.act-lines tr.act-line {
+                grid-template-columns: 18px auto auto auto 1fr auto;
+                grid-template-areas: "no name name name name name" "no qty unit price . sum";
+            }
+            table.items tbody tr.section-body:last-child, table.act-lines tr.act-line:last-child { border-bottom: none; }
+            table.items tr.section-body td, table.act-lines tr.act-line td {
+                display: block;
+                width: auto;
+                padding: 0;
+                border: 0;
+                white-space: nowrap;
+                text-align: left;
+            }
+            /* The name breaks between words, not syllables, now that it has the whole width. */
+            table.items tr.section-body td:nth-child(1), table.act-lines tr.act-line td:nth-child(2) {
+                grid-area: name;
+                white-space: normal;
+                hyphens: manual;
+                overflow-wrap: break-word;
+                font-size: 0.95rem;
+                color: var(--ink);
+            }
+            table.items tr.section-body td:nth-child(2), table.act-lines tr.act-line td:nth-child(3) { grid-area: unit; }
+            table.items tr.section-body td:nth-child(3), table.act-lines tr.act-line td:nth-child(4) { grid-area: qty; }
+            table.items tr.section-body td:nth-child(4), table.act-lines tr.act-line td:nth-child(5) { grid-area: price; }
+            table.items tr.section-body td:nth-child(4):not(:empty)::before,
+            table.act-lines tr.act-line td:nth-child(5):not(:empty)::before {
+                content: "× ";
+            }
+            table.items tr.section-body td:nth-child(n+2):nth-child(-n+4),
+            table.act-lines tr.act-line td:nth-child(n+3):nth-child(-n+5) {
+                font-size: 0.82rem;
+                color: var(--muted);
+            }
+            table.items tr.section-body td:nth-child(5), table.act-lines tr.act-line td:nth-child(6) {
+                grid-area: sum;
+                text-align: right;
+                font-size: 0.92rem;
+                font-weight: 600;
+                color: var(--ink);
+            }
+            table.items tr.section-body td:nth-child(6) { grid-area: note; align-self: start; justify-self: end; }
+            table.act-lines tr.act-line td:nth-child(1) { grid-area: no; align-self: start; text-align: left !important; }
+            /* The fold still hides a collapsed section's lines and its total (the grid above would show them). */
+            table.items tbody.collapsed tr.section-body,
+            table.items tbody.collapsed tr.section-total { display: none; }
+        }
     </style>
 </head>
 <body>
@@ -919,6 +993,8 @@
 
     const moneyFormat = new Intl.NumberFormat('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const percentFormat = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 2 });
+    // A quantity to three places, as WorkActPdfService.formatQuantity prints it: «0,125», «118,75», «21».
+    const quantityFormat = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 3 });
     const dateFormat = new Intl.DateTimeFormat('uk-UA', { dateStyle: 'medium' });
     // Same shape as the app's own `estimateName()` fallback ("Кошторис від 18 листопада") — day +
     // full month name, no year. An unnamed estimate must read identically everywhere it appears
@@ -941,18 +1017,39 @@
         LITRE: 'л', BAG: 'міш.', PACK: 'уп.', BUCKET: 'відр.', CANISTER: 'кан.', ROLL: 'рул.', SHEET: 'лист.'
     };
 
+    // Every sum on the page goes through these two, so a negative one (a discount, a section or room that a
+    // discount outweighs) carries «−», never Intl's hyphen.
     function money(value) {
-        return moneyFormat.format(Number(value)) + ' грн';
+        return withMinus(moneyFormat.format(Number(value))) + ' грн';
     }
 
     // Currency is shown once in the column header, so per-row cells carry the
     // bare figure — keeps the monospace numbers from overflowing narrow phones.
     function amount(value) {
-        return moneyFormat.format(Number(value));
+        return withMinus(moneyFormat.format(Number(value)));
     }
 
     function unit(code) {
         return UNIT_LABEL[code] || code;
+    }
+
+    // A minus is «−» (U+2212), never the hyphen Intl gives: «−10 %», «−2 968,75».
+    function withMinus(text) {
+        return String(text).replace(/^-/, '\u2212');
+    }
+
+    // A quantity — the estimate's and the act's — as the act's PDF prints it (owner, 2026-12-25): a decimal
+    // comma, up to three places, a whole number without «,00» — «0,125», «118,75», «7,5», «21».
+    function qty(value) {
+        const n = Number(value);
+        return Number.isFinite(n) ? withMinus(quantityFormat.format(n)) : String(value ?? '');
+    }
+
+    // A «%» line whose base is computed has no price of its own (0): its cell stays empty, and the phone shows
+    // «15 %» alone. A frozen base (consolidation) is a real figure: «15 % × 29 687,50».
+    function priceCell(unitCode, price) {
+        const percent = unitCode === 'PERCENT' || unitCode === '%';
+        return percent && Number(price || 0) === 0 ? '' : amount(price);
     }
 
     function escapeHtml(s) {
@@ -1100,8 +1197,8 @@
             <tr class="section-body">
                 <td>${escapeHtml(i.name)}</td>
                 <td class="center">${escapeHtml(unit(i.unit))}</td>
-                <td class="num">${escapeHtml(i.quantity)}</td>
-                <td class="num">${amount(i.unitPrice)}</td>
+                <td class="num">${qty(i.quantity)}</td>
+                <td class="num">${priceCell(i.unit, i.unitPrice)}</td>
                 <td class="num">${amount(i.lineTotal)}</td>${noteCell(i)}
             </tr>`).join('');
             const sum = section.items.reduce((acc, i) => acc + Number(i.lineTotal || 0), 0);
@@ -1115,7 +1212,7 @@
         return `
             <section class="card">
                 <h2>${title}</h2>
-                <table${withNotes ? ' class="with-notes"' : ''}>
+                <table class="items${withNotes ? ' with-notes' : ''}">
                     <thead><tr>
                         <th>Назва</th>
                         <th class="center">Од.</th>
@@ -1963,14 +2060,14 @@
         const multiEstimate = groups.size > 1;
         let n = 0;
         const groupRow = (title) => `
-            <tr><td colspan="6" style="background:var(--paper);font-weight:600;padding-top:10px">${escapeHtml(title)}</td></tr>`;
+            <tr class="act-group"><td colspan="6" style="background:var(--paper);font-weight:600;padding-top:10px">${escapeHtml(title)}</td></tr>`;
         const lineRow = (it) => `
-            <tr>
+            <tr class="act-line">
                 <td style="text-align:right;color:var(--muted)">${++n}</td>
                 <td>${escapeHtml(it.name)}</td>
                 <td style="text-align:center;white-space:nowrap">${escapeHtml(it.unit)}</td>
-                <td style="text-align:right;white-space:nowrap">${amount(it.quantity)}</td>
-                <td style="text-align:right;white-space:nowrap">${amount(it.unitPrice)}</td>
+                <td style="text-align:right;white-space:nowrap">${qty(it.quantity)}</td>
+                <td style="text-align:right;white-space:nowrap">${priceCell(it.unit, it.unitPrice)}</td>
                 <td style="text-align:right;white-space:nowrap">${amount(it.lineTotal)}</td>
             </tr>`;
         let rows = '';

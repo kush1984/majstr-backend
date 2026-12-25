@@ -51,6 +51,7 @@ public class GoogleIdTokens {
     private final String clientId;
     private final Supplier<String> fetchKeys;
     private final Clock clock;
+    private final SignInFailures failures;
     private volatile Map<String, Key> keys = Map.of();
     private volatile Instant fetchedAt = Instant.EPOCH;
 
@@ -60,9 +61,14 @@ public class GoogleIdTokens {
     }
 
     GoogleIdTokens(String clientId, Supplier<String> fetchKeys, Clock clock) {
+        this(clientId, fetchKeys, clock, SignInFailures.toSentry(clock));
+    }
+
+    GoogleIdTokens(String clientId, Supplier<String> fetchKeys, Clock clock, SignInFailures failures) {
         this.clientId = clientId == null ? "" : clientId.trim();
         this.fetchKeys = fetchKeys;
         this.clock = clock;
+        this.failures = failures;
     }
 
     /** False until GOOGLE_CLIENT_ID is set — the endpoint then answers 404. */
@@ -115,6 +121,9 @@ public class GoogleIdTokens {
             key = keys.get(kid);
         }
         if (key == null) {
+            // Ours when it happens: Google's token names a key we could not get (a forger's made-up id is
+            // possible too — once an hour is cheap).
+            failures.report("google:unknown-key", "No Google signing key fits the token", null);
             throw new BadCredentialsException("Unknown Google key");
         }
         return key;
@@ -134,6 +143,7 @@ public class GoogleIdTokens {
         } catch (RuntimeException e) {
             // Keep the old keys: a Google outage must not log out a key we already hold.
             log.warn("Could not refresh Google signing keys: {}", e.getMessage());
+            failures.report("google:keys", "Could not read Google's signing keys", e);
             fetchedAt = now.minus(KEYS_TTL).plus(REFETCH_FLOOR);
         }
     }

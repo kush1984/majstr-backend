@@ -69,6 +69,29 @@ class GoogleIdTokensTest {
         assertThat(fetches.get()).as("one fetch, then the floor holds").isEqualTo(1);
     }
 
+    /** Owner, 2026-12-25: keys we cannot read reach Sentry; a forged or another app's token does not. */
+    @Test
+    void unreadableKeysAreReported_aRefusedTokenIsNot() {
+        java.util.List<String> sent = new java.util.ArrayList<>();
+        SignInFailures failures = new SignInFailures(Clock.fixed(NOW, ZoneOffset.UTC), (cause, e) -> sent.add(cause));
+        Map<String, Object> ok = Map.of("email", "m@gmail.com", "email_verified", true);
+
+        GoogleIdTokens good = new GoogleIdTokens(CLIENT, () -> jwks("k1", (RSAPublicKey) GOOGLE.getPublic()),
+                Clock.fixed(NOW, ZoneOffset.UTC), failures);
+        assertThatThrownBy(() -> good.verify(token(FORGER, "k1", CLIENT, "accounts.google.com", ok)))
+                .isInstanceOf(BadCredentialsException.class);
+        assertThatThrownBy(() -> good.verify(token(GOOGLE, "k1", "someone-else", "accounts.google.com", ok)))
+                .isInstanceOf(BadCredentialsException.class);
+        assertThat(sent).isEmpty();
+
+        GoogleIdTokens down = new GoogleIdTokens(CLIENT, () -> {
+            throw new IllegalStateException("Google keys unreachable");
+        }, Clock.fixed(NOW, ZoneOffset.UTC), failures);
+        assertThatThrownBy(() -> down.verify(token(GOOGLE, "k1", CLIENT, "accounts.google.com", ok)))
+                .isInstanceOf(BadCredentialsException.class);
+        assertThat(sent).containsExactly("google:keys", "google:unknown-key");
+    }
+
     @Test
     void offUntilAClientIdIsSet() {
         assertThat(new GoogleIdTokens(" ", () -> "{}", Clock.systemUTC()).enabled()).isFalse();

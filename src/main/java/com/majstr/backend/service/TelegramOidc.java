@@ -75,6 +75,7 @@ public class TelegramOidc {
     private final Supplier<String> fetchKeys;
     private final Function<Map<String, String>, String> postToken;
     private final Clock clock;
+    private final SignInFailures failures;
     private volatile Map<String, Key> keys = Map.of();
     private volatile Instant fetchedAt = Instant.EPOCH;
 
@@ -88,6 +89,12 @@ public class TelegramOidc {
 
     TelegramOidc(String botId, String clientSecret, String redirectUri, Supplier<String> fetchKeys,
                  Function<Map<String, String>, String> postToken, Clock clock) {
+        this(botId, clientSecret, redirectUri, fetchKeys, postToken, clock, SignInFailures.toSentry(clock));
+    }
+
+    TelegramOidc(String botId, String clientSecret, String redirectUri, Supplier<String> fetchKeys,
+                 Function<Map<String, String>, String> postToken, Clock clock, SignInFailures failures) {
+        this.failures = failures;
         this.botId = botId == null ? "" : botId;
         this.clientSecret = clientSecret == null ? "" : clientSecret.trim();
         this.redirectUri = redirectUri == null ? "" : redirectUri.trim();
@@ -137,17 +144,31 @@ public class TelegramOidc {
         try {
             response = postToken.apply(body);
         } catch (RuntimeException e) {
+            // Unreachable, a timeout, a 5xx: nothing he did.
             log.warn("Telegram token exchange failed: {}", e.getMessage());
+            failures.report("telegram:token-endpoint", "Telegram's token endpoint failed", e);
             throw new BadCredentialsException("Telegram did not accept the code");
         }
-        String idToken;
+        JsonNode node;
         try {
-            JsonNode node = JSON.readTree(response);
-            idToken = node.path("id_token").asString("");
+            node = JSON.readTree(response);
         } catch (RuntimeException e) {
+            failures.report("telegram:token-answer", "Telegram's token answer could not be parsed", e);
             throw new BadCredentialsException("Telegram answered without an ID token");
         }
+        String error = node.path("error").asString("");
+        if (!error.isBlank()) {
+            // invalid_grant = HIS code (expired, used, another tab's): a refusal, not a break. Anything else
+            // (invalid_client: our secret) is ours — the error code is OAuth's fixed vocabulary, safe to send.
+            if (!"invalid_grant".equals(error)) {
+                failures.report("telegram:token-refused", "Telegram refused our token request: "
+                        + error.replaceAll("[^a-z_]", ""), null);
+            }
+            throw new BadCredentialsException("Telegram did not accept the code");
+        }
+        String idToken = node.path("id_token").asString("");
         if (idToken.isBlank()) {
+            failures.report("telegram:token-answer", "Telegram answered without an ID token", null);
             throw new BadCredentialsException("Telegram answered without an ID token");
         }
         return verify(idToken, nonce);
@@ -225,6 +246,8 @@ public class TelegramOidc {
             key = keys.get(kid);
         }
         if (key == null) {
+            // The token came server to server from Telegram: a key we cannot match is ours.
+            failures.report("telegram:unknown-key", "No Telegram signing key fits the token", null);
             throw new BadCredentialsException("Unknown Telegram key");
         }
         return key;
@@ -244,6 +267,7 @@ public class TelegramOidc {
         } catch (RuntimeException e) {
             // Keep the old keys: a Telegram hiccup must not refuse a key we already hold.
             log.warn("Could not refresh Telegram signing keys: {}", e.getMessage());
+            failures.report("telegram:keys", "Could not read Telegram's signing keys", e);
             fetchedAt = now.minus(KEYS_TTL).plus(REFETCH_FLOOR);
         }
     }
@@ -266,7 +290,9 @@ public class TelegramOidc {
                             .POST(HttpRequest.BodyPublishers.ofString(form(body)))
                             .build(),
                     HttpResponse.BodyHandlers.ofByteArray());
-            if (response.statusCode() != 200) {
+            // OAuth's refusals come as 400 with {"error": …} — read like a 200, so exchange() can tell his refusal
+            // (invalid_grant) from ours.
+            if (response.statusCode() != 200 && response.statusCode() != 400) {
                 throw new IllegalStateException("Telegram token endpoint answered " + response.statusCode());
             }
             return textOf(response.body());
